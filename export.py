@@ -48,6 +48,11 @@ w[nz] = 0; w[nz, 0] = 1 - zt[nz]; w[nz, 1] = zt[nz]
 kitN = nz & np.isin(r, [regs.index('shirt'), regs.index('collar')]); w[kitN] = 0; w[kitN, 0] = 1   # the collar stays on the chest
 w[isHair] = 0; w[isHair, 1] = 1
 # keep the four biggest, normalised
+# the waist: the torso's share splits between the hips (the torso bone) and the chest (a 13th bone, last), blending over
+# the belly, so the chest and shoulders can turn against the hips
+cz = np.clip((v[:, 2] - 28.5) / 4.5, 0, 1); cz = cz * cz * (3 - 2 * cz)
+w = np.concatenate([w, (w[:, 0] * cz)[:, None]], 1); w[:, 0] *= 1 - cz
+names = names + ['chest']
 idx = np.argsort(-w, 1)[:, :4]; ww = np.take_along_axis(w, idx, 1); ww /= ww.sum(1, keepdims=True)
 ww[ww < .02] = 0; ww /= ww.sum(1, keepdims=True)
 # extra regions on the skin: the arms (a keeper's long sleeves) and the hands (his gloves)
@@ -101,6 +106,6 @@ for hi in hairI:
     hf = f[np.all(r[f] == hi, 1)]; hf = rm[hf][:, ::-1]
     out['hair'].append(dict(n=len(hv), pos=b64(np.round(v[hv][:, [0, 2, 1]] * Q).astype(np.int16)), nrm=b64(np.round(n[hv][:, [0, 2, 1]] * 127).astype(np.int8)), idx=b64(hf.astype(np.uint16))))
 js = '// The base footballer (built in Blender from repo tools; see README): a skinned mesh on the game skeleton.\nwindow.TURF_MODEL = ' + json.dumps(out, separators=(',', ':')) + ';\n'
-open('/home/user/gamesnapps/turf-11/model.js', 'w').write(js)
+open('/home/user/turf-11/model.js', 'w').write(js)
 print('verts', len(mi), 'tris', len(fm), 'hair', [h['n'] for h in out['hair']], 'bytes', len(js))
 print('regions', out['regions'])

@@ -256,7 +256,7 @@ function makePlayer(T, i, f, rng, spd) {
 }
 function placePlayer(p, x, y, face) {
   p.x = x; p.y = y; p.vx = p.vy = p.dvx = p.dvy = 0; p.face = face;
-  p.yaw = face; p.look = 0; p.mv = 0; p.dF = 1; p.dR = 0; p.kT = p.hdT = p.rT = p.cT = p.pT = 9; p.dist = null; p.bH = 0; p.gw = p.hw = p.aw = p.sw = p.tw = p.jw = 0; p.rig = null; p.plw = 0; p.carryC = false;
+  p.yaw = face; p.look = 0; p.mv = 0; p.dF = 1; p.dR = 0; p.kT = p.hdT = p.rT = p.cT = p.pT = 9; p.dist = null; p.bH = 0; p.gw = p.hw = p.aw = p.sw = p.tw = p.jw = 0; p.rig = null; p.plw = 0; p.carryC = false; p.aF = p.tr = 0; p.sp0 = 0; p.hd = null;
   p.state = 'run'; p.stT = 0; p.jz = p.jvz = 0; p.autoUntil = 0; p.charge = null; p.buffer = null; p.celeb = null; p.wind = null; p.tap = null;
   p.stagger = 0; p.holding = false; p.armsUp = false; p.sad = false; p.kickCD = 0; p.ka = null; p.dv = null; p.ik = null; p.setW = 0; p.spread = 0; p.spW = 0;
 }
@@ -2040,11 +2040,12 @@ function shotInFlight() { const b = S.ball; if (b.owner) return false; const sp 
 // ---------- the players: one solid human figure, posed from a few joint angles ----------
 // No springs and no wobble. Each player is a fixed skeleton. The sim only works out a handful of
 // angles (stride, lean, kick, tackle...) and rigOf() turns them into joint positions in the pitch's 3D space.
+const CH_W = 5;   // the waist joint: this far up the spine from the hips the chest turns on its own
 const FIG = { hipW: 3.4, shW: 6.2, thigh: 12.4, shin: 11.4, uarm: 8.6, farm: 7.8, torso: 15.4, neck: 2, headR: 5, foot: 6.2 };
-const PK = ['pit', 'rol', 'minZ', 'thR', 'knR', 'abR', 'thL', 'knL', 'abL', 'aTR', 'aAR', 'aKR', 'aTL', 'aAL', 'aKL', 'hPit'];
+const PK = ['pit', 'rol', 'minZ', 'thR', 'knR', 'abR', 'thL', 'knL', 'abL', 'aTR', 'aAR', 'aKR', 'aTL', 'aAL', 'aKL', 'hPit', 'bob', 'ptw', 'tw', 'shR', 'shL'];
 // pit: lean forward / back   rol: roll to the side   minZ: lowest the hips may go
 // th: thigh swing   kn: knee bend   ab: leg out to the side   aT / aA / aK: arm swing / out to the side / elbow bend   hPit: head nod
-const mk = o => Object.assign({ pit: 0, rol: 0, minZ: 0, thR: 0, knR: .1, abR: .08, thL: 0, knL: .1, abL: .08, aTR: 0, aAR: .14, aKR: .12, aTL: 0, aAL: .14, aKL: .12, hPit: 0 }, o);
+const mk = o => Object.assign({ pit: 0, rol: 0, minZ: 0, thR: 0, knR: .1, abR: .08, thL: 0, knL: .1, abL: .08, aTR: 0, aAR: .14, aKR: .12, aTL: 0, aAL: .14, aKL: .12, hPit: 0, bob: 0, ptw: 0, tw: 0, shR: 0, shL: 0 }, o);
 const ease = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 function blend(P, Q, w) { if (w > 0) { w = Math.min(1, w); for (const k of PK) P[k] += (Q[k] - P[k]) * w; } }
 const vA = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -2105,7 +2106,72 @@ const layerFor = (p, kind) => kind === 'slide' ? POSE.slide : kind === 'dive' ? 
 function setSt(p, st, dur) { p.state = st; p.stT = dur; p.stN = dur || 1; }
 
 // walking and running: legs swing against the arms, knees bend as each leg comes through
+// ---- walking and running ----
+// Three gaits, each a real step cycle (thigh swing and knee bend through one stride, in degrees, from gait studies), blended by
+// speed: a walk (heel down on a near-straight leg, no flight), a run (a short flight, knees fold to about 100 degrees) and a
+// sprint (high knee drive, the heel kicked up behind, a long flight). The cycle starts as this foot lands.
+const GAIT = {
+  walk: { th: [[0, 28], [.12, 22], [.32, 4], [.5, -10], [.62, -4], [.72, 12], [.84, 28], [.93, 31]],
+          kn: [[0, 4], [.12, 16], [.3, 6], [.48, 10], [.62, 40], [.72, 60], [.82, 42], [.93, 12]],
+          arm: 18, armF: 2, elb: 14, lean: .04, to: .62, bob: 0, roll: .035, ab: .05, arc: .07, hipT: .14, chT: .1, shL: 0 },
+  run:  { th: [[0, 30], [.15, 14], [.36, -12], [.48, -6], [.64, 24], [.8, 40], [.92, 34]],
+          kn: [[0, 20], [.14, 40], [.36, 18], [.5, 72], [.65, 100], [.8, 62], [.92, 26]],
+          arm: 42, armF: -6, elb: 88, lean: .13, to: .38, bob: 1.6, roll: .02, ab: 0, arc: .16, hipT: .12, chT: .16, shL: .45 },
+  sprint: { th: [[0, 38], [.12, 20], [.28, -16], [.42, -6], [.58, 40], [.72, 68], [.86, 56]],
+          kn: [[0, 26], [.12, 42], [.28, 20], [.42, 112], [.58, 126], [.72, 88], [.86, 38]],
+          arm: 62, armF: -2, elb: 92, lean: .28, to: .28, bob: 1.25, roll: .015, ab: -.02, arc: .19, hipT: .12, chT: .18, shL: .6 }
+};
+const D2R = Math.PI / 180;
+// a smooth closed curve through the keyframes [phase, value], phase from 0 to 1
+function gaitCurve(K, t) {
+  const n = K.length; t = ((t % 1) + 1) % 1;
+  let i = n - 1; while (i > 0 && K[i][0] > t) i--;
+  const at = j => { const k = ((j % n) + n) % n, w = Math.floor(j / n); return [K[k][0] + w, K[k][1]]; };
+  const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2), h = p2[0] - p1[0], u = (t < p1[0] ? t + 1 : t) - p1[0];
+  const m1 = (p2[1] - p0[1]) / (p2[0] - p0[0]) * h, m2 = (p3[1] - p1[1]) / (p3[0] - p1[0]) * h, x = u / h, x2 = x * x, x3 = x2 * x;
+  return (2 * x3 - 3 * x2 + 1) * p1[1] + (x3 - 2 * x2 + x) * m1 + (-2 * x3 + 3 * x2) * p2[1] + (x3 - x2) * m2;
+}
+// strides a second for a speed (game units a second): about 1 walking, 1.7 at a run, 2.2 flat out
+const cadence = sp => .75 + .16 * sp * M_PER_U;
+// how much of each gait at this speed (p.mv: 1 is the normal run, about 1.5 a sprint)
+function gaitMix(m) {
+  const w = clamp((m - .3) / .4, 0, 1), s = clamp((m - 1.08) / .35, 0, 1);
+  return { walk: 1 - w, run: w * (1 - s), sprint: w * s };
+}
 function locoPose(p) {
+  if (p.gk) return locoPoseKeeper(p);
+  const m = p.mv, g = ease(m / .14), W = gaitMix(m), ph = p.ph / TAU;
+  const P = mk({});
+  const mix = f => W.walk * f(GAIT.walk) + W.run * f(GAIT.run) + W.sprint * f(GAIT.sprint);
+  for (const [K, off] of [['R', 0], ['L', .5]]) {
+    const t = ph + off, sa = Math.sin(TAU * (t - .17));     // the arm swings with the other leg: furthest forward as this leg is furthest back
+    P['th' + K] = g * mix(G => gaitCurve(G.th, t)) * D2R;
+    P['kn' + K] = .1 + g * (mix(G => gaitCurve(G.kn, t)) * D2R - .1);
+    // the leg isn't on a rail: it swings out a touch as it comes through, then in, so the foot lands under the body
+    const to = mix(G => G.to), u = ((t % 1) + 1) % 1, swing = u > to ? Math.sin(Math.PI * (u - to) / (1 - to)) : 0;
+    P['ab' + K] = .08 + g * (mix(G => G.ab) - .08 + .05 * swing);
+    // the arm: forward as the other leg comes through, a little more forward than back, the elbow bent more the faster he goes
+    P['aT' + K] = g * (sa * mix(G => G.arm) + mix(G => G.armF)) * D2R;
+    // (sprinting, the elbow opens out a little on the back swing)
+    P['aK' + K] = .12 + g * (mix(G => G.elb) * D2R - W.sprint * .35 * Math.max(0, -sa) - .12);
+    // the arm swings on a curve: in across the chest at the front, out a little at the back; the shoulder lifts as it drives forward
+    P['aA' + K] = .2 + .04 * W.walk - g * mix(G => G.arc) * sa;
+    P['sh' + K] = g * mix(G => G.shL) * Math.max(0, sa);
+  }
+  // the body: leans into the run, further as he drives forward, back as he brakes, and into the turn
+  const acc = clamp(p.aF / 2500, -1, 1), turn = clamp((p.tr || 0) * hyp(p.vx, p.vy) * M_PER_U / 40, -1, 1);
+  P.pit = g * (mix(G => G.lean) + .16 * Math.max(0, acc) * Math.min(1, m) - .22 * Math.max(0, -acc) * Math.min(1, m));
+  P.rol = g * (turn * .2 + Math.sin(TAU * ph * 2) * mix(G => G.roll));
+  // the bounce: up off the ground in the flight between steps (a walk has none: the legs lift him on their own)
+  const step = (ph * 2) % 1, to = mix(G => G.to) * 2, fl = to < 1 && step > to ? Math.sin(Math.PI * (step - to) / (1 - to)) : 0;
+  P.bob = g * fl * (W.run * GAIT.run.bob + W.sprint * GAIT.sprint.bob);
+  // hips and shoulders turn against each other: the hip comes forward with its leg, the opposite shoulder with it
+  const dTh = P.thR - P.thL;
+  P.ptw = -mix(G => G.hipT) * dTh; P.tw = mix(G => G.chT) * dTh;
+  P.hPit = -P.pit * .85;
+  return P;
+}
+function locoPoseKeeper(p) {
   const m = p.mv, mm = Math.min(1, m), g = ease(m / .14), A = (.1 + .78 * mm + .26 * Math.max(0, m - 1)) * g, k0 = .1 + .3 * mm, k1 = (.3 + 1.2 * mm) * g;
   const P = mk({ pit: .03 + .2 * Math.min(1.2, m) * g });
   for (const [K, off] of [['R', 0], ['L', Math.PI]]) {
@@ -2252,12 +2318,16 @@ function rigOf(p, P, dF, dR) {
   const yaw = p.yaw, cy = Math.cos(yaw), sy = Math.sin(yaw), cb = Math.cos(P.pit), sb = Math.sin(P.pit), cr = Math.cos(P.rol), sr = Math.sin(P.rol);
   const f2 = [cy * cb, sy * cb, -sb], u1 = [cy * sb, sy * sb, cb], r0 = [-sy, cy, 0];
   const r2 = [r0[0] * cr - u1[0] * sr, r0[1] * cr - u1[1] * sr, -u1[2] * sr], u2 = [u1[0] * cr + r0[0] * sr, u1[1] * cr + r0[1] * sr, u1[2] * cr];
-  const sw = [f2[0] * dF + r2[0] * dR, f2[1] * dF + r2[1] * dR, f2[2] * dF + r2[2] * dR];
-  const dir = (th, ab, s) => { const c = Math.cos(th), n = Math.sin(th), a = Math.sin(ab) * s; return vN([-u2[0] * c + sw[0] * n + r2[0] * a, -u2[1] * c + sw[1] * n + r2[1] * a, -u2[2] * c + sw[2] * n + r2[2] * a]); };
+  // the hips and the chest each turn a little about the spine, opposite ways, with the stride (the head stays square)
+  const twist = a => { const c = Math.cos(a), n = Math.sin(a); return { f: vN([f2[0] * c + r2[0] * n, f2[1] * c + r2[1] * n, f2[2] * c + r2[2] * n]), r: vN([r2[0] * c - f2[0] * n, r2[1] * c - f2[1] * n, r2[2] * c - f2[2] * n]) }; };
+  const Hp = twist(P.ptw || 0), Ch = twist(P.tw || 0);
+  const mkDir = (F, Rr) => { const sw = [F[0] * dF + Rr[0] * dR, F[1] * dF + Rr[1] * dR, F[2] * dF + Rr[2] * dR];
+    return (th, ab, s) => { const c = Math.cos(th), n = Math.sin(th), a = Math.sin(ab) * s; return vN([-u2[0] * c + sw[0] * n + Rr[0] * a, -u2[1] * c + sw[1] * n + Rr[1] * a, -u2[2] * c + sw[2] * n + Rr[2] * a]); }; };
+  const dir = mkDir(Hp.f, Hp.r), dirA = mkDir(Ch.f, Ch.r);
   const o = [p.x, p.y, 0], legs = [], arms = [];
   for (const s of [1, -1]) {
     const K = s > 0 ? 'R' : 'L', th = P['th' + K], ab = P['ab' + K], ts = th - P['kn' + K];
-    const hip = vA(o, r2, s * FIG.hipW), knee = vA(hip, dir(th, ab, s), FIG.thigh), shin = dir(ts, ab * .5, s), ank = vA(knee, shin, FIG.shin);
+    const hip = vA(o, Hp.r, s * FIG.hipW), knee = vA(hip, dir(th, ab, s), FIG.thigh), shin = dir(ts, ab * .5, s), ank = vA(knee, shin, FIG.shin);
     const pf = clamp((ts - .3) / 1, 0, .85), cs = Math.cos(ts) * (1 - pf), sn = Math.sin(ts) * (1 - pf);
     const ft = vN([f2[0] * cs + u2[0] * sn + shin[0] * pf, f2[1] * cs + u2[1] * sn + shin[1] * pf, f2[2] * cs + u2[2] * sn + shin[2] * pf]);
     legs.push({ hip, knee, ank, heel: vA(ank, ft, -1.2), toe: vA(ank, ft, FIG.foot) });
@@ -2271,12 +2341,12 @@ function rigOf(p, P, dF, dR) {
   let lift = Math.max(0, P.minZ);
   for (const L of legs) lift = Math.max(lift, 2.1 - L.heel[2], 2.1 - L.toe[2], 2.3 - L.knee[2]);
   lift = Math.max(lift, FIG.headR * .85 - hc[2], 3.2 - o[2]);
-  const dz = p.state === 'dive' && p.dv ? diveHips(p) : null, lift1 = dz != null ? Math.max(lift, dz) : lift + p.jz;
+  const dz = p.state === 'dive' && p.dv ? diveHips(p) : null, lift1 = dz != null ? Math.max(lift, dz) : lift + p.jz + P.bob;
   const sh0 = vA(o, u2, FIG.torso - 1), ik = p.ik && p.ik.w > .001 ? p.ik : null;
   for (const s of [1, -1]) {
     const K = s > 0 ? 'R' : 'L', th = P['aT' + K], ab = P['aA' + K], kf = P['aK' + K];
-    const sh = vA(sh0, r2, s * FIG.shW);
-    let du = dir(th, ab, s), df = dir(th + kf, ab * .6, s);
+    const sh = vA(vA(sh0, Ch.r, s * FIG.shW), u2, P['sh' + K] || 0);
+    let du = dirA(th, ab, s), df = dirA(th + kf, ab * .6, s);
     // reaching for the ball: the arm points (elbow slightly bent if it can get there) at where he expects it, the two gloves side by side
     if (ik) {
       const T0 = [ik.x + r2[0] * s * 3.2, ik.y + r2[1] * s * 3.2, ik.z + BR - lift1 + r2[2] * s * 3.2];
@@ -2298,8 +2368,8 @@ function rigOf(p, P, dF, dR) {
     arms.push({ sh, el, hand });
   }
   for (const A of arms) lift = Math.max(lift, 1.9 - A.hand[2], 1.7 - A.el[2], 2.6 - A.sh[2]);
-  lift = dz != null ? Math.max(lift, dz) : lift + p.jz;
-  const all = [o, neck, hc]; for (const L of legs) all.push(L.hip, L.knee, L.ank, L.heel, L.toe); for (const A of arms) all.push(A.sh, A.el, A.hand);
+  lift = dz != null ? Math.max(lift, dz) : lift + p.jz + P.bob;
+  const cw = vA(o, u2, CH_W), all = [o, neck, hc, cw]; for (const L of legs) all.push(L.hip, L.knee, L.ank, L.heel, L.toe); for (const A of arms) all.push(A.sh, A.el, A.hand);
   for (const v of all) v[2] += lift;
   // torso and shorts as boxes (their outline on screen is worked out when drawing)
   const box = (h0, h1, w0, w1, d0, d1) => { const q = []; for (const [h, w, d] of [[h0, w0, d0], [h1, w1, d1]]) for (const a of [-1, 1]) for (const b of [-1, 1]) q.push(vA(vA(vA(o, u2, h), r2, a * w), f2, b * d)); return q; };
@@ -2309,7 +2379,7 @@ function rigOf(p, P, dF, dR) {
   // where the shadow falls: a disc when upright, a long smear when lying or sliding
   const bx = (legs[0].ank[0] + legs[1].ank[0]) / 2, by = (legs[0].ank[1] + legs[1].ank[1]) / 2, L = Math.hypot(hc[0] - bx, hc[1] - by);
   const shadow = L > 9 ? { x: (hc[0] + bx) / 2, y: (hc[1] + by) / 2, rx: L / 2 + 6, ry: 6.5, rot: Math.atan2(hc[1] - by, hc[0] - bx) } : { x: p.x, y: p.y, rx: 10.5, ry: 10.5, rot: 0 };
-  return { o, u2, r2, legs, arms, neck, hc, fh, rh, uh, f2, chest: vA(o, u2, 9), shirt: box(3.8, FIG.torso - .6, 5.2, 6.6, 3.7, 4.1), shorts: box(-1.2, 5, 5.4, 5.4, 3.8, 3.8), ball, shadow, lift, jz: p.jz };
+  return { o, u2, r2, legs, arms, neck, hc, fh, rh, uh, f2, rp: Hp.r, fp: Hp.f, cw, rc: Ch.r, fc: Ch.f, chest: vA(o, u2, 9), shirt: box(3.8, FIG.torso - .6, 5.2, 6.6, 3.7, 4.1), shorts: box(-1.2, 5, 5.4, 5.4, 3.8, 3.8), ball, shadow, lift, jz: p.jz };
 }
 function bodies(dt) { for (const p of S.players) body(p, dt); }
 // how far the keeper's hands are reaching for the ball (0 not at all, 1 fully), and where to. In a dive the hands follow the
@@ -2340,7 +2410,13 @@ function body(p, dt) {
   if ((p.wind || p.tap) && b.owner !== p) { p.wind = null; p.tap = null; }
   p.mv += ((run ? sp / RUN : 0) - p.mv) * Math.min(1, 12 * dt);
   // a keeper in his stance shuffles: short quick steps rather than strides
-  if (run && sp > 8) p.ph = (p.ph + sp / (p.gk && p.gw > .4 ? 9 + .22 * sp : 26 + .46 * sp) * TAU * dt) % TAU;
+  if (run && sp > 8) p.ph = (p.ph + (p.gk ? sp / (p.gw > .4 ? 9 + .22 * sp : 26 + .46 * sp) : cadence(sp)) * TAU * dt) % TAU;
+  // how hard he's speeding up or slowing down, and how sharply he's turning (for the lean)
+  if (dt > 0) {
+    const kA = Math.min(1, 6 * dt), hd = sp > 25 ? Math.atan2(p.vy, p.vx) : null;
+    p.aF += (clamp((sp - (p.sp0 || 0)) / dt, -2500, 2500) - p.aF) * kA; p.sp0 = sp;
+    p.tr += ((hd != null && p.hd != null ? clamp(angDiff(p.hd, hd) / dt, -8, 8) : 0) - p.tr) * kA; p.hd = hd;
+  }
   let yaw = p.face;
   if (st === 'fallen') yaw = p.lyYaw;
   else if (st === 'getup' && p.gKind === 'fallen') yaw = p.lyYaw + angDiff(p.lyYaw, p.face) * ease((1 - p.stT / p.stN) * 1.3);
@@ -3117,32 +3193,35 @@ function scaledRig(p, R) {
   const px = R.o[0], py = R.o[1], pz = Math.max(0, lo - 2.1);
   p.vs = { px, py, pz, s };
   const f = v => [px + (v[0] - px) * s, py + (v[1] - py) * s, pz + (v[2] - pz) * s];
-  return { s, o: f(R.o), neck: f(R.neck), hc: f(R.hc), u2: R.u2, r2: R.r2, f2: R.f2, uh: R.uh, rh: R.rh, fh: R.fh,
+  return { s, o: f(R.o), neck: f(R.neck), hc: f(R.hc), u2: R.u2, r2: R.r2, f2: R.f2, uh: R.uh, rh: R.rh, fh: R.fh, cw: f(R.cw), rp: R.rp, fp: R.fp, rc: R.rc, fc: R.fc,
     legs: R.legs.map(L => ({ hip: f(L.hip), knee: f(L.knee), ank: f(L.ank), heel: f(L.heel), toe: f(L.toe) })), arms: R.arms.map(A => ({ sh: f(A.sh), el: f(A.el), hand: f(A.hand) })) };
 }
-const BONES = ['torso', 'head', 'uarmR', 'farmR', 'uarmL', 'farmL', 'thighR', 'shinR', 'footR', 'thighL', 'shinL', 'footL'];
+const BONES = ['torso', 'head', 'uarmR', 'farmR', 'uarmL', 'farmL', 'thighR', 'shinR', 'footR', 'thighL', 'shinL', 'footL', 'chest'];
 const MD = {}, PMAT = new THREE.MeshStandardMaterial({ roughness: .82, metalness: 0 }), X = new THREE.Object3D();
 const b64a = (s, T) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new T(u.buffer); };
 const _y = new THREE.Vector3(), _z = new THREE.Vector3(), _x = new THREE.Vector3(), _yr = new THREE.Vector3(), _zr = new THREE.Vector3(), _bq = new THREE.Quaternion();
 // a bone's frame (origin, then its x, y, z axes, all in game axes, times the height scale) as a matrix in scene axes
 function frameM(m, o, X, Y, Z, s) { m.set(X[0] * s, Y[0] * s, Z[0] * s, o[0], X[2] * s, Y[2] * s, Z[2] * s, o[2], X[1] * s, Y[1] * s, Z[1] * s, o[1], 0, 0, 0, 1); }
 // a limb's frame: along the limb, turned with it from its resting direction (relative to the torso) so it never twists
-function limbM(m, R, A, Bd, L, s) {
+function limbM(m, R, A, Bd, L, s, T) {
   _y.set(Bd[0], Bd[1], Bd[2]).normalize();
-  const T = [R.r2, R.u2, R.f2], tw = (l, out) => out.set(T[0][0] * l[0] + T[1][0] * l[1] + T[2][0] * l[2], T[0][1] * l[0] + T[1][1] * l[1] + T[2][1] * l[2], T[0][2] * l[0] + T[1][2] * l[1] + T[2][2] * l[2]);
+  T = T || [R.r2, R.u2, R.f2]; const tw = (l, out) => out.set(T[0][0] * l[0] + T[1][0] * l[1] + T[2][0] * l[2], T[0][1] * l[0] + T[1][1] * l[1] + T[2][1] * l[2], T[0][2] * l[0] + T[1][2] * l[1] + T[2][2] * l[2]);
   tw(L.y, _yr).normalize(); tw(L.z, _zr);
   _bq.setFromUnitVectors(_yr, _y); _z.copy(_zr).applyQuaternion(_bq); _z.addScaledVector(_y, -_z.dot(_y)).normalize(); _x.crossVectors(_y, _z);
   frameM(m, A, _x.toArray(), _y.toArray(), _z.toArray(), s);
 }
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 function boneFrames(R, s, out) {
-  frameM(out[0], R.o, R.r2, R.u2, R.f2, s);
+  frameM(out[0], R.o, R.rp || R.r2, R.u2, R.fp || R.f2, s);
   frameM(out[1], R.neck, R.rh, R.uh, R.fh, s);
+  frameM(out[12], R.cw, R.rc || R.r2, R.u2, R.fc || R.f2, s);
   for (let i = 0; i < 2; i++) {
     const A = R.arms[i], L = R.legs[i], k = MD.loc;
-    limbM(out[2 + i * 2], R, A.sh, sub(A.el, A.sh), k[2 + i * 2], s); limbM(out[3 + i * 2], R, A.el, sub(A.hand, A.el), k[3 + i * 2], s);
-    limbM(out[6 + i * 3], R, L.hip, sub(L.knee, L.hip), k[6 + i * 3], s); limbM(out[7 + i * 3], R, L.knee, sub(L.ank, L.knee), k[7 + i * 3], s);
-    limbM(out[8 + i * 3], R, L.ank, sub(L.toe, L.heel), k[8 + i * 3], s);
+    // (arms turn from the chest, legs from the hips)
+    const TA = [R.rc || R.r2, R.u2, R.fc || R.f2], TL = [R.rp || R.r2, R.u2, R.fp || R.f2];
+    limbM(out[2 + i * 2], R, A.sh, sub(A.el, A.sh), k[2 + i * 2], s, TA); limbM(out[3 + i * 2], R, A.el, sub(A.hand, A.el), k[3 + i * 2], s, TA);
+    limbM(out[6 + i * 3], R, L.hip, sub(L.knee, L.hip), k[6 + i * 3], s, TL); limbM(out[7 + i * 3], R, L.knee, sub(L.ank, L.knee), k[7 + i * 3], s, TL);
+    limbM(out[8 + i * 3], R, L.ank, sub(L.toe, L.heel), k[8 + i * 3], s, TL);
   }
 }
 function modelInit() {
@@ -3171,7 +3250,7 @@ function modelInit() {
   MD.loc = [null, null];
   for (let i = 0; i < 2; i++) { const A = Rr.arms[i]; MD.loc.push(lim(sub(A.el, A.sh)), lim(sub(A.hand, A.el))); }
   for (let i = 0; i < 2; i++) { const L = Rr.legs[i]; MD.loc.splice(6 + i * 3, 0, lim(sub(L.knee, L.hip)), lim(sub(L.ank, L.knee)), lim(sub(L.toe, L.heel), true)); }
-  const R0 = Object.assign({}, I, { o: Rr.o, neck: Rr.neck, hc: Rr.hc, rh: I.r2, uh: I.u2, fh: I.f2, legs: Rr.legs, arms: Rr.arms });
+  const R0 = Object.assign({}, I, { o: Rr.o, cw: vA(Rr.o, I.u2, CH_W), neck: Rr.neck, hc: Rr.hc, rh: I.r2, uh: I.u2, fh: I.f2, legs: Rr.legs, arms: Rr.arms });
   MD.rest = BONES.map(() => new THREE.Matrix4()); boneFrames(R0, 1, MD.rest);
   MD.inv = MD.rest.map(m => m.clone().invert());
   // hair: one instanced mesh per style, coloured per player
