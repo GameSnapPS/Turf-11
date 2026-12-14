@@ -4,7 +4,7 @@
 import json, numpy as np
 from skimage import measure
 
-R = json.load(open('/home/claude/meshy/rest.json'))
+R = json.load(open('/home/user/work/rest.json'))
 V = lambda a: np.array(a, float)
 O, NECK = V(R['o']), V(R['neck'])
 LEG = [{k: V(v) for k, v in L.items()} for L in R['legs']]
@@ -42,131 +42,145 @@ def along(a, b):   # how far along a->b each point is (0 at a, 1 at b)
 def nrm(v): return v / np.linalg.norm(v)
 
 F = V([1, 0, 0]); U = V([0, 0, 1])
-# ---------------- the body ----------------
-pelvis = ell(V([0, 0, 25.4]), V([3.75, 4.95, 4.3]))
-belly = ell(V([.3, 0, 30.2]), V([3.55, 4.65, 4.6]))
-ribs = ell(V([.15, 0, 36.1]), V([4.15, 5.85, 5.1]))
+def smax(a, b, k): return -smin(-a, -b, k)
+def rbox(c, b, r):   # a rounded box; b (half sizes, before rounding) may vary per point
+    q = np.abs(P - c) - b
+    return np.linalg.norm(np.maximum(q, 0), axis=1) + np.minimum(q.max(1), 0) - r
+def sstep(t): t = np.clip(t, 0, 1); return t * t * (3 - 2 * t)
+ay = np.abs(y)
+
+# ---------------- the body (skin); most of it ends up hidden under the kit ----------------
+pelvis = ell(V([0, 0, 25.4]), V([3.4, 4.8, 4.3]))
+belly = ell(V([.1, 0, 30.2]), V([3.15, 4.3, 4.6]))
+ribs = ell(V([.05, 0, 36.1]), V([3.8, 4.9, 5.1]))
 torso = smin(smin(pelvis, belly, 1.6), ribs, 1.8)
 for s in (1, -1):
-    torso = smin(torso, ell(V([1.3, 2.15 * s, 36.6]), V([2.6, 2.7, 2.35])), 1.2)              # chest
-    torso = smin(torso, cone(V([-.5, 1.0 * s, 40.4]), V([-.25, 5.75 * s, 39.6]), 1.85, 2.0), 1.4)   # traps
-    torso = smin(torso, ell(V([-1.1, 3.0 * s, 36.8]), V([2.1, 2.45, 3.4])), 1.4)                # shoulder blades
-neck = cone(V([0, 0, 39.6]), V([.25, 0, 45.6]), 1.8, 1.55)
-cran = ell(V([-.2, 0, 49.4]), V([3.35, 3.2, 2.9]))
-jaw = ell(V([.5, 0, 47.55]), V([2.65, 2.45, 2.1]))
-head = smin(cran, jaw, 1.2)
-body = smin(smin(torso, neck, 1.3), head, .9)
+    torso = smin(torso, ell(V([1.1, 2.0 * s, 36.6]), V([2.5, 2.35, 2.3])), 1.2)              # chest
+    torso = smin(torso, cone(V([-.5, 1.0 * s, 40.2]), V([-.25, 5.6 * s, 39.5]), 1.8, 1.9), 1.4)   # traps
+    torso = smin(torso, ell(V([-1.0, 2.6 * s, 36.8]), V([2.0, 2.2, 3.3])), 1.4)                # shoulder blades
+neck = cone(V([0, 0, 39.6]), V([.3, 0, 45.4]), 2.1, 1.9)
+# the head: bigger than real life (the style), a round skull and a soft wide jaw, small ears
+cran = ell(V([-.15, 0, 48.7]), V([3.85, 3.7, 3.45]))
+jaw = ell(V([.55, 0, 46.2]), V([3.1, 3.3, 2.5]))
+head = smin(cran, jaw, 1.3)
+for s in (1, -1):
+    head = smin(head, oell(V([-.3, 3.75 * s, 47.5]), V([.72, .55, 1.0]), [V([1, 0, 0]), V([0, 1, 0]), V([0, 0, 1])]), .35)
+body = smin(smin(torso, neck, 1.2), head, .8)
+core = body.copy(); armAll = np.full(len(P), 9e9)
 armP, legP = [], []
 for A, s in zip(ARM, (1, -1)):
     sh, el, hd = A['sh'], A['el'], A['hand']
     da = nrm(el - sh); df = nrm(hd - el)
-    delt = ell(sh + V([0, 0, -.7]) + V([0, .3 * s, 0]), V([2.7, 2.6, 2.95]))
-    ua = smin(cone(sh, el, 2.0, 1.58), ell(sh + (el - sh) * .45 + F * .5, V([1.9, 1.75, 2.6])), .8)
-    fa = smin(cone(el, hd, 1.62, 1.12), ell(el + (hd - el) * .28, V([1.75, 1.7, 2.4])), .9)
-    # the mitten: palm and fingers on along the forearm, wide front to back, thin side to side; a thumb at the front
+    delt = ell(sh + V([0, 0, -1.3]) + V([0, .1 * s, 0]), V([2.3, 2.3, 2.2]))
+    ua = smin(cone(sh, el, 1.95, 1.6), ell(sh + (el - sh) * .45 + F * .4, V([1.85, 1.75, 2.6])), .8)
+    fa = smin(cone(el, hd, 1.62, 1.15), ell(el + (hd - el) * .28, V([1.75, 1.7, 2.4])), .9)
     fr = nrm(F - df * (F @ df)); sd = np.cross(df, fr)
-    mit = oell(hd + df * 2.35, V([2.7, 1.85, 1.08]), [df, fr, sd])
+    mit = oell(hd + df * 2.35, V([2.7, 1.85, 1.1]), [df, fr, sd])
     th = cone(hd + df * .7 + fr * 1.05, hd + df * 2.4 + fr * 1.75, .62, .52)
     hand = smin(mit, th, .45)
     arm = smin(smin(smin(delt, ua, 1.0), fa, .7), hand, .55)
-    armP.append(dict(sh=sh, el=el, hd=hd, da=da, df=df, delt=delt, ua=ua, fa=fa, hand=hand))
-    body = smin(body, arm, 1.1)
+    armP.append(dict(sh=sh, el=el, hd=hd, da=da, df=df))
+    body = smin(body, arm, 1.1); armAll = np.minimum(armAll, arm)
 for L, s in zip(LEG, (1, -1)):
     hip, kn, an, toe, heel = L['hip'], L['knee'], L['ank'], L['toe'], L['heel']
-    th = smin(cone(hip, kn, 2.45, 1.95), ell(hip + (kn - hip) * .42 + F * .7, V([1.7, 2.05, 4.2])), 1.0)
-    knee = ell(kn + F * .2, V([1.95, 1.9, 2.2]))
-    sh_ = cone(kn, an, 2.0, 1.22)
-    calf = ell(kn + (an - kn) * .3 - F * .75, V([1.9, 1.8, 3.2]))
-    shin = smin(sh_, calf, 1.2)
+    th = smin(cone(hip, kn, 2.5, 2.05), ell(hip + (kn - hip) * .42 + F * .6, V([1.75, 2.1, 4.2])), 1.0)
+    knee = ell(kn + F * .25, V([2.0, 1.95, 2.2]))
+    shin = smin(cone(kn, an, 2.05, 1.25), ell(kn + (an - kn) * .3 - F * .7, V([1.95, 1.85, 3.2])), 1.2)
     foot = cone(an - V([0, 0, .5]), an + (toe - an) * .55 - V([0, 0, .45]), 1.0, .8)
     leg = smin(smin(smin(th, knee, 1.2), shin, 1.0), foot, .6)
-    legP.append(dict(hip=hip, kn=kn, an=an, toe=toe, heel=heel, th=th, shin=shin))
-    body = smin(body, leg, 1.6)
+    legP.append(dict(hip=hip, kn=kn, an=an, toe=toe, heel=heel, s=s))
+    body = smin(body, leg, 1.6); core = smin(core, leg, 1.6)
 
-# ---------------- the kit ----------------
-shortsBase = smin(pelvis, belly, 2.0)
-for l in legP:
-    shortsBase = smin(shortsBase, cone(l['hip'], l['kn'], 2.75, 2.15), 1.4)
-HEM = 24.8
-# shirt: the torso, shoulders and upper arms, loose (concavities filled), cut at the hem, the sleeve ends and the neck
-shirtBase = smin(smin(pelvis, belly, 2.6), ribs, 2.6)
-for s in (1, -1):
-    shirtBase = smin(shirtBase, ell(V([1.3, 2.15 * s, 36.6]), V([2.6, 2.7, 2.35])), 2.0)
-    shirtBase = smin(shirtBase, cone(V([-.5, 1.0 * s, 40.4]), V([-.25, 5.75 * s, 39.6]), 1.85, 2.0), 1.6)
-    shirtBase = smin(shirtBase, ell(V([-1.1, 3.0 * s, 36.8]), V([2.1, 2.45, 3.4])), 2.0)
-sleeves = []
+# ---------------- the shirt: a neat boxy tee ----------------
+HEM = 27.5
+tz = sstep((z - HEM) / (34.5 - HEM))
+bx = 3.75 + .4 * tz; by = 5.25 + .1 * tz; R0 = 1.7
+tee = rbox(V([.1, 0, 34.0]), np.stack([bx - R0, by - R0, np.full(len(P), 8.6 - R0)], 1), R0)
+tee = smax(tee, z - (43.2 - .2 * ay), .9)                    # the shoulders slope down from the neck
+SLV = .5                                                      # the sleeves end half way down the upper arm
+sleeves = np.full(len(P), 9e9); cuff = np.full(len(P), 9e9)
 for a in armP:
-    sl = smin(a['delt'], cone(a['sh'], a['el'], 2.0, 1.75), 1.0)
-    shirtBase = smin(shirtBase, sl, 1.5)
-for l in legP:
-    shirtBase = smin(shirtBase, cone(l['hip'], l['kn'], 2.45, 1.95), 1.8)
-shirt = shirtBase - .4
-shirt = np.minimum(shirt, shortsBase - .64 - .38)     # always hanging just outside the shorts
-shirt = np.maximum(shirt, HEM - z)
-SLEEVE_T = .52
-for a in armP:
+    s0 = a['sh'] + V([0, 0, -.55]) - a['da'] * .4
+    s1 = a['sh'] + (a['el'] - a['sh']) * (SLV + .04)
+    sl = cone(s0, s1, 2.55, 2.2)
     t = along(a['sh'], a['el'])
-    inArm = ((P - a['sh']) @ a['da'] > -1.5) & (np.linalg.norm(np.cross(P - a['sh'], a['da']), axis=1) < 4.6)
-    shirt = np.where(inArm & (t > SLEEVE_T), np.maximum(shirt, (t - SLEEVE_T) * 8.6), shirt)
-neckCut = cone(V([0, 0, 40.3]), V([.25, 0, 47]), 2.25, 2.1)
-shirt = np.maximum(shirt, -neckCut)
-# hem lip: a slightly thicker band at the bottom edge
-hemBand = np.maximum(np.minimum(shirtBase - .6, shortsBase - .64 - .58), np.abs(z - (HEM + .32)) - .32)
-shirt = np.minimum(shirt, np.maximum(hemBand, HEM - z))
-# collar: a rounded band round the neck opening
-collar = np.maximum(np.abs(neckCut) - .4, np.abs(shirtBase - .4) - .45)
-collar = np.maximum(collar, 38.5 - z)
-# cuffs: a band at each sleeve end
-cuff = np.full(len(P), 9e9)
-for a in armP:
-    t = along(a['sh'], a['el']); seg = np.abs((t - SLEEVE_T + .045) * 8.6) - .38
-    near = np.linalg.norm(np.cross(P - a['sh'], a['da']), axis=1) < 4.6
-    cuff = np.minimum(cuff, np.where(near, np.maximum(cone(a['sh'], a['el'], 2.0, 1.75) - .78, seg), 9e9))
-# shorts: hips and upper thighs, loose, cut mid-thigh; the top is hidden under the shirt
-shorts = shortsBase - .64
-shorts = np.maximum(shorts, -np.maximum(np.abs(y) - .45, z - 20.4))
-shorts = shorts + np.clip((z - 24.7) * .7, 0, 1.2)   # the waistband tucks in under the shirt
-shorts = np.maximum(shorts, z - 28.0)
-SH_T = .56
+    sleeves = np.minimum(sleeves, smax(sl, (t - SLV) * 8.6, .15))
+    # the cuff: a trim band at the sleeve end, a hair proud of the sleeve
+    cuff = np.minimum(cuff, np.maximum(sl - .1, np.abs((t - SLV + .033) * 8.6) - .29))
+shirtS = smin(tee, sleeves, 1.3)
+shirtS = smax(shirtS, HEM - z, .25)
+neckCut = cone(V([0, 0, 39.8]), V([.35, 0, 47]), 2.45, 2.3)
+shirt = smax(shirtS, -neckCut, .2)
+collar = np.maximum(np.maximum(np.abs(neckCut) - .38, np.abs(shirtS) - .45), 40.6 - z)
+cuff = np.maximum(cuff, -shirtS - .6)
+
+# ---------------- the shorts: loose, square legs, cut mid thigh ----------------
+sz = sstep((28.4 - z) / (28.4 - 24.0))
+shortsTop = rbox(V([.05, 0, 25.4]), np.stack([3.35 + .55 * sz - 1.0, 5.25 + 1.15 * sz - 1.0, np.full(len(P), 3.2 - 1.0)], 1), 1.0)
+shorts = shortsTop
+SH_T = .6
+band = np.full(len(P), 9e9)
 for l in legP:
-    t = along(l['hip'], l['kn']); dl = nrm(l['kn'] - l['hip'])
-    near = np.linalg.norm(np.cross(P - l['hip'], dl), axis=1) < 6.5
-    shorts = np.where(near & (t > SH_T), np.maximum(shorts, (t - SH_T) * 12.4), shorts)
-    band = np.maximum(cone(l['hip'], l['kn'], 2.75, 2.15) - .78, np.abs((t - SH_T + .025) * 12.4) - .3)
-    shorts = np.minimum(shorts, np.where(near & (t < SH_T + .01), band, 9e9))
-# socks: from just under the knee down into the boot; a band at the top
+    s = l['s']; hip, kn = l['hip'], l['kn']
+    a0 = hip + V([.05, .2 * s, .5]); a1 = hip + (kn - hip) * SH_T + V([.05, .55 * s, 0])
+    tube = cone(a0, a1, 3.05, 3.3)
+    t = along(hip, kn)
+    shorts = smin(shorts, smax(tube, (t - SH_T) * 12.4, .2), 1.0)
+shorts = smax(shorts, z - 28.4, .3)
+shorts = smax(shorts, -np.maximum(ay - .35, z - 19.15), .2)   # the crotch
+for l in legP:
+    t = along(l['hip'], l['kn'])
+    shorts = smax(shorts, (t - SH_T) * 12.4, .15)
+
+# ---------------- socks: up to just under the knee, a trim band at the top ----------------
 socks = np.full(len(P), 9e9); sband = np.full(len(P), 9e9)
 for l in legP:
-    t = along(l['kn'], l['an'])
-    sk = l['shin'] - .24
-    socks = np.minimum(socks, np.maximum(sk, np.maximum((.2 - t) * 11.4, 1.8 - z)))
-    sband = np.minimum(sband, np.maximum(l['shin'] - .42, np.abs((t - .265) * 11.4) - .62))
-# boots: low cut, rounded toe, flat sole
-boots = np.full(len(P), 9e9); soles = np.full(len(P), 9e9)
-for l in legP:
-    an, toe, heel = l['an'], l['toe'], l['heel']
-    f = nrm(V([toe[0] - heel[0], toe[1] - heel[1], 0]))
-    g0 = V([an[0], an[1], 0])
-    hc = g0 - f * 1.3 + V([0, 0, 1.45]); bc = g0 + f * 3.5 + V([0, 0, 1.3]); tc = g0 + f * 5.8 + V([0, 0, 1.08])
-    b = smin(smin(cone(hc, bc, 1.62, 1.78), cone(bc, tc, 1.78, 1.12), .8), ell(V([an[0], an[1], 2.6]) - f * .2, V([1.95, 1.75, 1.6])), .9)
-    b = np.maximum(b, .55 - z)
-    b = np.maximum(b, z - (an[2] + 1.25))
-    boots = np.minimum(boots, b)
-    # the sole: the boot's footprint, a little proud of it
-    q = P.copy(); q[:, 2] = 1.3
-    Pz = P
-    globals()['P'] = q
-    fp = smin(smin(cone(hc, bc, 1.62, 1.78), cone(bc, tc, 1.78, 1.12), .8), ell(V([an[0], an[1], 2.6]) - f * .2, V([1.95, 1.75, 1.6])), .9)
-    globals()['P'] = Pz
-    soles = np.minimum(soles, np.maximum(fp - .12, np.abs(z - .38) - .36))
+    kn, an = l['kn'], l['an']
+    t = along(kn, an)
+    sk = smin(cone(kn, an, 2.6, 1.85), ell(kn + (an - kn) * .32 - F * .55, V([2.35, 2.3, 3.4])), 1.0)
+    sk = sk - .12 * sstep((.16 - t) / .06)                    # the turned-over top, a little fuller
+    socks = np.minimum(socks, smax(sk, np.maximum((.05 - t) * 11.4, 2.0 - z), .15))
+    sband = np.minimum(sband, np.maximum(sk - .06, np.abs((t - .02) * 11.4) - .33))
 
-# hair caps on the bald head (each stays put on the head): a crop, a buzz cut, and curls on top with short sides
-hl = 47.85 + .5 * x + .0 * y                       # hairline: higher at the forehead, lower at the back
-hair0 = np.maximum(head - (.3 + .55 * np.clip((z - 48.8) / 2.4, 0, 1)), hl - z)
-hair1 = np.maximum(head - .16, (hl - .35) - z)
-bump = .2 * np.sin(2.6 * x) * np.sin(2.6 * y) * np.sin(2.6 * z)
-top = np.clip((z - 49.2) / 2.2, 0, 1)
-hair2 = np.maximum(head - (.22 + .75 * top + bump * (.4 + top)), np.maximum(hl + .25 - z, -(z - 48.6) - .9 * (1 - np.clip(np.abs(y) / 3.0, 0, 1)) * 0))
+# ---------------- boots: chunky, rounded, a flat sole ----------------
+boots = np.full(len(P), 9e9); soles = np.full(len(P), 9e9)
+def bootF(an, s):
+    ax, ay_ = an[0], an[1]
+    heelB = ell(V([ax - .6, ay_, 2.4]), V([2.05, 2.2, 2.25]))
+    mid = ell(V([ax + 2.3, ay_ + .15 * s, 2.0]), V([2.8, 2.45, 1.95]))
+    toeB = ell(V([ax + 4.8, ay_ + .25 * s, 1.55]), V([1.75, 2.2, 1.5]))
+    coll = ell(V([ax - .3, ay_, 3.7]), V([2.15, 2.1, 1.8]))
+    return smin(smin(smin(heelB, mid, 1.0), toeB, 1.0), coll, .8)
+for l in legP:
+    an = l['an']
+    b = smax(bootF(an, l['s']), .55 - z, .15)
+    b = smax(b, z - 5.2, .3)
+    boots = np.minimum(boots, b)
+    q = P.copy(); q[:, 2] = 1.6; Pz = P; globals()['P'] = q
+    fp = bootF(an, l['s'])
+    globals()['P'] = Pz
+    soles = np.minimum(soles, np.maximum(fp - .1, np.abs(z - .36) - .36))
+
+# ---------------- hair: three styles, each a shell on the skull ----------------
+# the hairline: high at the forehead, down to the nape at the back, round the ears
+hl = np.clip(47.5 + .8 * x, 46.4, 49.6)
+earCut = np.maximum(np.maximum(ay - 2.9, np.abs(x + .3) - 1.2), z - 48.35)
+def cap(thick, line):
+    return np.maximum(np.maximum(head - thick, line - z), -earCut)
+top = sstep((z - 48.6) / 3.2)
+front = sstep((x - .5) / 2.6)
+n1 = np.sin(3.1 * x + 1.3) * np.sin(2.9 * y + .4) * np.sin(3.3 * z)
+# 0: a textured crop, a little lift at the front
+hair0 = cap(.28 + .85 * top + .45 * top * front + .12 * n1, hl)
+# 1: a short buzz cut
+hair1 = cap(.18 + .22 * top, hl - .2)
+# 2: curls on top, short (faded) sides: little balls packed over the crown
+# curls: a thick top made lumpy by a few overlapping waves, the sides short
+def lumps(f):
+    q = P - V([-.15, 0, 48.7])
+    return (np.sin(f * q[:, 0] + .7) * np.sin(f * q[:, 1] + 1.9) * np.sin(f * q[:, 2] + .3)
+            + .6 * np.sin(1.7 * f * q[:, 0] + 2.1 * q[:, 2]) * np.sin(1.6 * f * q[:, 1] + .5))
+hair2 = cap(.24 + 1.25 * top + .3 * top * front + (.12 + .3 * top) * lumps(2.35), hl)
 parts = dict(body=body, hair0=hair0, hair1=hair1, hair2=hair2, shirt=shirt, collar=collar, cuff=cuff, shorts=shorts, socks=socks, sband=sband, boots=boots, sole=soles)
 shape = G.shape[:3]
 out = {}
@@ -177,7 +191,14 @@ for k, d in parts.items():
     v += np.array([X0, Y0, Z0])
     out[k + '_v'] = v.astype(np.float32); out[k + '_f'] = f.astype(np.int32)
     print(k, len(v), len(f))
-# also the garments' fields, to hide the body under the kit
-np.savez_compressed('/home/claude/meshy/raw.npz', **out)
-cover = np.minimum.reduce([shirt, shorts, socks, boots]).reshape(shape)
-np.save('/home/claude/meshy/cover.npy', cover.astype(np.float32))
+np.savez_compressed('/home/user/work/raw.npz', **out)
+# what hides the skin: the kit, but with the sleeves and shorts legs a little shorter, so the skin stays whole just inside
+# the openings (no ragged cut edge showing up a sleeve)
+coverShirt = shirt.copy(); coverShorts = shorts.copy()
+for a in armP: coverShirt = np.where(along(a['sh'], a['el']) > SLV - .14, np.maximum(coverShirt, 1), coverShirt)
+for l in legP: coverShorts = np.where(along(l['hip'], l['kn']) > SH_T - .1, np.maximum(coverShorts, 1), coverShorts)
+cover = np.minimum.reduce([coverShirt, coverShorts, socks, boots]).reshape(shape)
+np.save('/home/user/work/cover.npy', cover.astype(np.float32))
+# which shape each point belongs to, for the skin weights: arm or the rest of the body; sleeve or the rest of the shirt
+np.savez_compressed('/home/user/work/fields.npz', arm=armAll.reshape(shape).astype(np.float32), core=core.reshape(shape).astype(np.float32),
+                    sleeve=sleeves.reshape(shape).astype(np.float32), tee=tee.reshape(shape).astype(np.float32))

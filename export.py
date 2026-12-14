@@ -1,6 +1,6 @@
 # skin weights (which bones move each vertex) and the game export: repo/model.js, the base footballer as compact arrays
 import numpy as np, json, base64
-D = np.load('/home/claude/meshy/mesh.npz'); R = json.load(open('/home/claude/meshy/rest.json'))
+D = np.load('/home/user/work/mesh.npz'); R = json.load(open('/home/user/work/rest.json'))
 V = lambda a: np.array(a, float)
 v, n, r, f, regs = D['v'], D['n'], D['r'], D['f'], list(D['regions'])
 o, neck, hc = V(R['o']), V(R['neck']), V(R['hc'])
@@ -26,13 +26,26 @@ for j, (nm, a, b, rad) in enumerate(BON):
     if nm.endswith('L'): dd[v[:, 1] > .3, j] = 99
 # the torso stops at the neck; the head doesn't reach the shoulders
 dd[:, 0] += np.maximum(0, v[:, 2] - 42.2) * 3 + np.maximum(0, 24.0 - v[:, 2]) * 2.5   # nor below the hips
-dd[:, 1] += np.maximum(0, 41.2 - v[:, 2]) * 3 + (np.abs(v[:, 1]) > 3.6) * 9
+dd[:, 1] += np.maximum(0, 41.2 - v[:, 2]) * 3 + ((np.abs(v[:, 1]) > 3.6) & (v[:, 2] < 44.5)) * 9   # (not the shoulders; the ears are fine)
+# arms only move arm parts: the arm skin, the sleeves and cuffs follow the arm (and the torso near the shoulder); nothing
+# else (the hips, the shorts, the shirt's sides) ever follows a hand that happens to hang next to it
+from scipy.ndimage import map_coordinates
+FL = np.load('/home/user/work/fields.npz')
+def at(k): return map_coordinates(FL[k], ((v - np.array([-9, -18, -.6])) / .25).T, order=1, mode='nearest')
+armB = [names.index(k) for k in ('uarmR', 'farmR', 'uarmL', 'farmL')]; other = [j for j in range(NB) if j not in armB and j != 0]
+RB = {k: regs.index(k) for k in regs}
+isArm = ((r == RB['body']) & (at('arm') < at('core'))) | ((r == RB['shirt']) & (at('sleeve') < at('tee'))) | (r == RB['cuff'])
+dd[np.ix_(isArm, other)] = 99
+dd[isArm, 0] += 1.2
+dd[np.ix_(~isArm, armB)] = 99
+dd[np.ix_(r == RB['shirt'], [names.index('farmR'), names.index('farmL')])] = 99
 w = np.exp(-dd / .75)
 hairI = [i for i, k in enumerate(regs) if k.startswith('hair')]
 isHair = np.isin(r, hairI)
 # the neck: an even blend from the shirt collar up to the jaw; the head above it all head
-zt = np.clip((v[:, 2] - 41.0) / 2.6, 0, 1); nz = (v[:, 2] > 40.4) & (np.abs(v[:, 1]) < 3.4) & (np.abs(v[:, 0]) < 3.6)
+zt = np.clip((v[:, 2] - 42.0) / 2.2, 0, 1); nz = (v[:, 2] > 40.4) & (np.abs(v[:, 1]) < 3.4) & (np.abs(v[:, 0]) < 3.6)
 w[nz] = 0; w[nz, 0] = 1 - zt[nz]; w[nz, 1] = zt[nz]
+kitN = nz & np.isin(r, [regs.index('shirt'), regs.index('collar')]); w[kitN] = 0; w[kitN, 0] = 1   # the collar stays on the chest
 w[isHair] = 0; w[isHair, 1] = 1
 # keep the four biggest, normalised
 idx = np.argsort(-w, 1)[:, :4]; ww = np.take_along_axis(w, idx, 1); ww /= ww.sum(1, keepdims=True)
@@ -88,6 +101,6 @@ for hi in hairI:
     hf = f[np.all(r[f] == hi, 1)]; hf = rm[hf][:, ::-1]
     out['hair'].append(dict(n=len(hv), pos=b64(np.round(v[hv][:, [0, 2, 1]] * Q).astype(np.int16)), nrm=b64(np.round(n[hv][:, [0, 2, 1]] * 127).astype(np.int8)), idx=b64(hf.astype(np.uint16))))
 js = '// The base footballer (built in Blender from repo tools; see README): a skinned mesh on the game skeleton.\nwindow.TURF_MODEL = ' + json.dumps(out, separators=(',', ':')) + ';\n'
-open('/home/claude/repo/model.js', 'w').write(js)
+open('/home/user/gamesnapps/turf-11/model.js', 'w').write(js)
 print('verts', len(mi), 'tris', len(fm), 'hair', [h['n'] for h in out['hair']], 'bytes', len(js))
 print('regions', out['regions'])

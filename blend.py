@@ -2,10 +2,10 @@
 # budget, colour the regions, render front / side / back, and save the .blend and the game mesh.
 import bpy, bmesh, numpy as np, json, sys, math
 from scipy.ndimage import map_coordinates
-OUT = '/home/claude/meshy/'
+OUT = '/home/user/work/'
 raw = np.load(OUT + 'raw.npz'); cover = np.load(OUT + 'cover.npy')
 H, X0, Y0, Z0 = .25, -9, -18, -.6
-TARGET = dict(hair0=380, hair1=300, hair2=520, body=4400, shirt=1500, collar=160, cuff=200, shorts=900, socks=600, sband=240, boots=600, sole=300)
+TARGET = dict(hair0=600, hair1=420, hair2=1100, body=4600, shirt=2600, collar=240, cuff=260, shorts=1500, socks=800, sband=260, boots=1100, sole=360)
 COL = dict(hair0=(0.02,0.02,0.02), hair1=(0.02,0.02,0.02), hair2=(0.02,0.02,0.02), body=(0.39, 0.22, 0.13), shirt=(0.9, 0.88, 0.82), collar=(0.03, 0.05, 0.12), cuff=(0.03, 0.05, 0.12), shorts=(0.05, 0.12, 0.3),
            socks=(0.9, 0.88, 0.82), sband=(0.03, 0.05, 0.12), boots=(0.02, 0.02, 0.025), sole=(0.08, 0.08, 0.09))
 for o in list(bpy.data.objects): bpy.data.objects.remove(o)
@@ -34,6 +34,9 @@ for k in TARGET:
         dg = bpy.context.evaluated_depsgraph_get(); m1 = bpy.data.meshes.new_from_object(ob.evaluated_get(dg)); ob.modifiers.clear(); old = ob.data; ob.data = m1; bpy.data.meshes.remove(old)
     else:
         r = bpy.ops.object.quadriflow_remesh(target_faces=max(60, TARGET[k] // 2), use_preserve_sharp=False, use_preserve_boundary=True, seed=1)
+        if len(ob.data.polygons) > TARGET[k]:   # (it can fail on many small islands: then decimate)
+            dec = ob.modifiers.new('dec', 'DECIMATE'); dec.ratio = TARGET[k] / 2 / len(ob.data.polygons)
+            dg = bpy.context.evaluated_depsgraph_get(); m1 = bpy.data.meshes.new_from_object(ob.evaluated_get(dg)); ob.modifiers.clear(); old = ob.data; ob.data = m1; bpy.data.meshes.remove(old)
     if k == 'body':   # now drop the skin hidden under the kit
         me = ob.data; bm = bmesh.new(); bm.from_mesh(me)
         dead = [fc for fc in bm.faces if coverAt(np.array([fc.calc_center_median()[:]]))[0] < -.35]
@@ -59,6 +62,8 @@ np.savez_compressed(OUT + 'mesh.npz', v=np.concatenate(allv), n=np.concatenate(a
 
 # ---- render: three views on a green backdrop ----
 sc = bpy.context.scene
+HS = int(sys.argv[-2]) if len(sys.argv) > 2 and sys.argv[-2].isdigit() else 2
+for i in range(3): objs['hair%d' % i].hide_render = i != HS
 sc.render.engine = 'CYCLES'; sc.cycles.samples = int(sys.argv[-1]) if sys.argv[-1].isdigit() else 24; sc.cycles.device = 'CPU'
 sc.render.resolution_x, sc.render.resolution_y = 520, 760
 world = bpy.data.worlds.new('w'); sc.world = world; world.use_nodes = True

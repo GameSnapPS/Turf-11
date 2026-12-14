@@ -106,7 +106,8 @@ const NUMS = [1, 3, 5, 6, 2, 11, 8, 4, 7, 9, 10];
 const POS_SPD = { GK: .95, CB: .96, FB: 1.02, CM: .99, WM: 1.03, ST: 1.01 };
 // where the attacking team stands for its corners: [distance up the pitch, offset across from the middle; minus is the near post side]
 const CORNER_SLOTS = [[PW - 110, -70], [PW - 150, 45], [PW - 235, -15], [PW - 300, 95], [PW - 290, -125], [PW - BOX_D - 70, 10]];
-const SKINS = [PAL.terracottaWarm];
+// skin tones (outside the 10-colour palette, agreed with Lysander): light to deep, picked from the reference sheet
+const SKINS = ['#D9A07A', '#C08A5C', '#A86E4A', '#8A5A3C', '#6E4530', '#563626'];
 const HAIRS = [PAL.inkDark, PAL.inkDark, PAL.inkDark, PAL.inkDark, PAL.ochreGold, PAL.ochreGold];
 
 const S = { phase: 'menu', demo: true, mode: 'demo', teams: [], players: [], ball: null, human: -1, clock: 0, half: 1,
@@ -3097,6 +3098,9 @@ function shirtTex(p) {
     g.font = '900 64px Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     g.lineWidth = 10; g.strokeStyle = base; g.strokeText(p.num, w / 2, h * .42);
     g.fillStyle = trim; g.fillText(p.num, w / 2, h * .42);
+    // the badge: a small triangle on the left of the chest
+    const bx = w * .1; g.fillStyle = gk ? PAL.paperCream : trim;
+    g.beginPath(); g.moveTo(bx - 7, 25); g.lineTo(bx + 7, 25); g.lineTo(bx, 37); g.closePath(); g.fill();
   };
   draw();
   return { t: texOf(c), draw };
@@ -3192,7 +3196,7 @@ function makeModel(p) {
   st.t.wrapS = THREE.RepeatWrapping;   // (the label meets itself at the front)
   const set = (r, c) => C[r].set(c);
   set(G.body, p.skin); set(G.collar, gk ? PAL.inkDark : k.trim); set(G.cuff, gk ? shirtC : k.trim); set(G.shorts, gk ? PAL.inkDark : k.shorts);
-  set(G.socks, gk ? k.gk : k.socks); set(G.sband, gk ? PAL.inkDark : k.trim); set(G.boots, PAL.inkDark); set(G.sole, PAL.slateMist);
+  set(G.socks, gk ? k.gk : k.socks); set(G.sband, gk ? PAL.inkDark : k.trim); set(G.boots, PAL.inkDark); set(G.sole, PAL.inkDark);
   set(G.armskin, gk ? shirtC : p.skin); set(G.hand, gk ? PAL.paperCream : p.skin);
   const mesh = new THREE.SkinnedMesh(MD.geo, K.m), bones = BONES.map(() => new THREE.Bone());
   mesh.bind(new THREE.Skeleton(bones, MD.inv.map(m => m.clone())), new THREE.Matrix4());
