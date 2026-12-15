@@ -1,0 +1,10 @@
+# Done so far
+
+Back to [[Turf 11]]
+
+- New [[Player model]] matching the reference sheet (Blender, one smooth body)
+- Skin tones and 3 hairstyles
+- Realistic walk, run and sprint, with hip and chest twist and bent arms and legs ([[Animations]])
+- Code review fixes: crowd shader, player start values, the test setup ([[Tests]])
+- Moving goal nets, ball into the stand before goal kicks, keepers face the pitch, faster power bar ([[Camera and stadium]])
+- Obsidian notes and map (this!)
