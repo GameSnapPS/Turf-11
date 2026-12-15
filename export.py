@@ -1,6 +1,9 @@
 # skin weights (which bones move each vertex) and the game export: repo/model.js, the base footballer as compact arrays
+import os
+HERE = os.path.dirname(os.path.abspath(__file__)) + os.sep
+OUT = os.environ.get('TURF_BUILD', HERE + 'build' + os.sep + 'model') + os.sep; os.makedirs(OUT, exist_ok=True)
 import numpy as np, json, base64
-D = np.load('/home/user/work/mesh.npz'); R = json.load(open('/home/user/work/rest.json'))
+D = np.load(OUT + 'mesh.npz'); R = json.load(open(HERE + 'rest.json'))
 V = lambda a: np.array(a, float)
 v, n, r, f, regs = D['v'], D['n'], D['r'], D['f'], list(D['regions'])
 o, neck, hc = V(R['o']), V(R['neck']), V(R['hc'])
@@ -30,7 +33,7 @@ dd[:, 1] += np.maximum(0, 41.2 - v[:, 2]) * 3 + ((np.abs(v[:, 1]) > 3.6) & (v[:,
 # arms only move arm parts: the arm skin, the sleeves and cuffs follow the arm (and the torso near the shoulder); nothing
 # else (the hips, the shorts, the shirt's sides) ever follows a hand that happens to hang next to it
 from scipy.ndimage import map_coordinates
-FL = np.load('/home/user/work/fields.npz')
+FL = np.load(OUT + 'fields.npz')
 def at(k): return map_coordinates(FL[k], ((v - np.array([-9, -18, -.6])) / .25).T, order=1, mode='nearest')
 armB = [names.index(k) for k in ('uarmR', 'farmR', 'uarmL', 'farmL')]; other = [j for j in range(NB) if j not in armB and j != 0]
 RB = {k: regs.index(k) for k in regs}
@@ -106,6 +109,6 @@ for hi in hairI:
     hf = f[np.all(r[f] == hi, 1)]; hf = rm[hf][:, ::-1]
     out['hair'].append(dict(n=len(hv), pos=b64(np.round(v[hv][:, [0, 2, 1]] * Q).astype(np.int16)), nrm=b64(np.round(n[hv][:, [0, 2, 1]] * 127).astype(np.int8)), idx=b64(hf.astype(np.uint16))))
 js = '// The base footballer (built in Blender from repo tools; see README): a skinned mesh on the game skeleton.\nwindow.TURF_MODEL = ' + json.dumps(out, separators=(',', ':')) + ';\n'
-open('/home/user/turf-11/model.js', 'w').write(js)
+open(HERE + 'model.js', 'w').write(js)
 print('verts', len(mi), 'tris', len(fm), 'hair', [h['n'] for h in out['hair']], 'bytes', len(js))
 print('regions', out['regions'])

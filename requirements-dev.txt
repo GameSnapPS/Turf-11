@@ -1,0 +1,6 @@
+playwright
+pillow
+numpy
+scipy
+scikit-image
+bpy

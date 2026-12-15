@@ -9,20 +9,19 @@ An 11-a-side 3D football game in one web page (Three.js), modelled on Super Liqu
 - `index.html`: the page, menus, settings and HUD. It loads `players.js`, `model.js` and `game.js`.
 - `game.js`: all the gameplay, physics, AI, camera, stadium, crowd and rendering.
 - `players.js`: the player database: stats, stronger foot (`foot`, `wf`), height (`ht`, in metres).
-- `model.js`: the player body. One skinned mesh built in Blender; don't edit by hand, rebuild it with `tools/model/`.
-- `tools/build.py`: inlines everything into one `index.html` for publishing (paths inside point at the old workspace: adjust them).
-- `tools/check3d.sh`: a syntax check (`node --check`).
-- `tools/model/`: `sdf.py` → `blend.py` (needs `pip install bpy`) → `export.py` rebuilds `model.js`.
-- `tests/`: Playwright test scripts used so far (written for the old workspace, so fix the paths and the local server port before use).
-  - `smoke.py`: crash test.
-  - `pens.py`: penalties.
-  - `controls.py`: controls.
-  - `klab.py`: keeper save grid.
-  - `camtest.py`: cameras.
-  - `actions.py`: action poses.
-  - `showcase.py`: the character sheet.
-  - `netrand.py`: net escape test.
-  - `gkface.py`: keeper facing.
+- `model.js`: the player body. One skinned mesh built in Blender; don't edit by hand, rebuild it with the build tools below.
+- `model.js`'s build tools (beside it): `sdf.py` → `blend.py` (needs `bpy`) → `export.py` rebuild `model.js` from `rest.json`.
+  Work files go to `build/model/` (or the folder in `TURF_BUILD`).
+- `build.py`: inlines everything into one `build/index.html` for publishing as a single page.
+- `check3d.sh`: a syntax check of `game.js`, `players.js` and `model.js` (`node --check`); exits non-zero on an error.
+- Playwright test scripts, all in the top folder (pictures go to `shots/`):
+  - `smoke.py`: crash test; exits 1 on a page error or a NaN ball, so it can gate a commit.
+  - `pens.py`: penalties. `controls.py`: controls. `klab.py`: keeper save grid. `camtest.py`: cameras.
+  - `actions.py`: action poses. `showcase.py`: the character sheet (set `TURF_OLD` to an old copy's folder for a before / after).
+  - `netrand.py`: net escape test. `gkface.py`: keeper facing.
+- Running the tests: `pip install -r requirements-dev.txt`, `python -m playwright install chromium`,
+  `npm install --prefix .threejs three@0.187.0`, then e.g. `python smoke.py`. `cdnfix.py` (imported by every test)
+  serves the game on port 8765 and three.js from that local copy.
 
 ## Rules (keep these)
 - **Palette:** only these 10 colours.

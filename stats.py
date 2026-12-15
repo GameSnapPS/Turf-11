@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0, "/home/claude/tests-3d"); import cdnfix
+import sys; import cdnfix
 # AI-vs-AI match statistics, for tuning realism and difficulty
 # usage: python3 stats.py <matches> <diffA> <diffB> [matchLenSec]
 import asyncio, json

@@ -251,7 +251,7 @@ function makePlayer(T, i, f, rng, spd) {
     headerAt: -9, headerKind: 'shot', tackleHit: false, fallDir: 0, diveDir: 1, celeb: null, armsUp: false, sad: false,
     ka: null, dv: null, ik: null, setW: 0, read: .5, spread: 0, spW: 0,
     ph: rng() * TAU, mv: 0, yaw: 0, look: 0, dF: 1, dR: 0, rT: 9, rDir: 0, diveH: .5, cT: 9, cH: .5, pT: 9, pSide: 1, pH: .5, dist: null, bH: 0, kT: 9, kDir: 0, kPow: .5, kKind: 'kick', kLoft: false, hdT: 9, hdDir: 0, stN: 1, gKind: 'fallen', fallUp: false, lyYaw: 0,
-    gw: 0, hw: 0, aw: 0, sw: 0, tw: 0, jw: 0, rig: null, blink: 1 + rng() * 4,
+    gw: 0, hw: 0, aw: 0, sw: 0, tw: 0, jw: 0, rig: null, blink: 1 + rng() * 4, aF: 0, tr: 0, sp0: 0, hd: null,
     skin: SKINS[Math.floor(rng() * SKINS.length)], hair: HAIRS[Math.floor(rng() * HAIRS.length)], hs: Math.floor(rng() * 3) };
 }
 function placePlayer(p, x, y, face) {
@@ -2788,7 +2788,7 @@ void fanCalc(out float A, out float Y, out float X) {
   float t0 = 1.0 - step(0.5, aff), t1 = step(0.5, aff) * (1.0 - step(1.5, aff)), nu = step(1.5, aff);
   float cheer = (t0 * uCheer.x + t1 * uCheer.y + nu * 0.3 * max(uCheer.x, uCheer.y)) * step(0.12, sd);
   float heads = (t0 * uHeads.x + t1 * uHeads.y + nu * 0.35 * max(uHeads.x, uHeads.y)) * step(0.4, sd);
-  float rise = (uRise.x * smoothstep(0.42, 0.04, along) + uRise.y * smoothstep(0.58, 0.96, along)) * step(0.3, sd);
+  float rise = (uRise.x * (1.0 - smoothstep(0.04, 0.42, along)) + uRise.y * smoothstep(0.58, 0.96, along)) * step(0.3, sd);
   float always = step(0.94, sd);
   // a ball landing among them: the nearest get up and reach for it
   float hd = distance(instanceMatrix[3].xz, uHit.xy), hit = uHit.z * (1.0 - smoothstep(uHit.w * 0.3, uHit.w, hd));

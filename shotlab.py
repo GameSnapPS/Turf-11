@@ -1,4 +1,4 @@
-import sys, os; sys.path.insert(0, "/home/claude/tests-3d"); import cdnfix
+import sys, os; import cdnfix
 # your shots against the computer's keeper. usage: shotlab.py [diffs] ; env N = trials per case
 import asyncio, json
 from playwright.async_api import async_playwright

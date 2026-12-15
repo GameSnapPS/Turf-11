@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0, "/home/claude/tests-3d"); import cdnfix
+import sys; import cdnfix
 import asyncio, io, json, base64
 from playwright.async_api import async_playwright
 from PIL import Image
@@ -31,5 +31,5 @@ async def main():
         sheet = Image.new('RGB', (420 * 4, 276 * 2), 'white')
         from PIL import ImageDraw
         for i, (k, im) in enumerate(ims): sheet.paste(im, (i % 4 * 420, i // 4 * 276)); ImageDraw.Draw(sheet).text((i % 4 * 420 + 6, i // 4 * 276 + 4), k, fill=(255, 255, 0))
-        sheet.save('/home/claude/shots/actions.png'); print(list(r.keys()), 'ERR', errs); await br.close()
+        sheet.save('shots/actions.png'); print(list(r.keys()), 'ERR', errs); await br.close()
 asyncio.run(main())

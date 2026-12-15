@@ -1,4 +1,4 @@
-import sys, os; sys.path.insert(0, "/home/claude/tests-3d"); import cdnfix
+import sys, os; import cdnfix
 # the three cameras in set situations: screenshots, one row per camera
 import asyncio, io
 from playwright.async_api import async_playwright
@@ -44,7 +44,7 @@ async def main():
                 print(n, m, info, flush=True)
                 await pg.evaluate("() => { for (const k in JL.keys) JL.keys[k] = false; }")
                 row.append(Image.open(io.BytesIO(await pg.screenshot())).convert('RGB').resize((VW // 2, VH // 2)))
-            im = Image.new('RGB', (VW // 2 * 2, VH // 2 * 2)); [im.paste(r, (i % 2 * VW // 2, i // 2 * VH // 2)) for i, r in enumerate(row)]; im.save(f'/home/claude/shots/cam_{n}.png')
+            im = Image.new('RGB', (VW // 2 * 2, VH // 2 * 2)); [im.paste(r, (i % 2 * VW // 2, i // 2 * VH // 2)) for i, r in enumerate(row)]; im.save(f'shots/cam_{n}.png')
         print('ERR', errs)
         await br.close()
 if __name__ == "__main__": asyncio.run(main())

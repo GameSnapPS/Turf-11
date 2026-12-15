@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0, "/home/claude/tests-3d"); import cdnfix
+import sys; import cdnfix
 import asyncio, json, os
 from playwright.async_api import async_playwright
 JS = r'''([tier, C, N]) => {

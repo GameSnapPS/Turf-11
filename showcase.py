@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0, "/home/claude/tests-3d"); import cdnfix
+import sys; import cdnfix
 import asyncio, io, base64, subprocess, os
 from playwright.async_api import async_playwright
 from PIL import Image, ImageDraw, ImageFont
@@ -35,7 +35,7 @@ async def grab(port):
         r = await pg.evaluate(JS, port); await br.close()
         return {k: Image.open(io.BytesIO(base64.b64decode(v.split(',')[1]))).convert('RGB') for k, v in r.items()}, errs
 async def main():
-    new, e1 = await grab(8765); old, e2 = await grab(8766)
+    new, e1 = await grab(8765); old, e2 = await grab(8766 if cdnfix.OLD else 8765)
     print('ERR', e1, e2)
     F = lambda s: ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', s)
     W, Hh = 2240, 1980; sheet = Image.new('RGB', (W, Hh), (27, 77, 50)); d = ImageDraw.Draw(sheet); cream = (244, 239, 226)
@@ -52,8 +52,8 @@ async def main():
     put(new['boot'], 1660, y, 540, 480, 'BOOT DETAIL')
     y = 1320
     put(old['front'], 40, y, 300, 400, 'BEFORE'); put(new['front'], 350, y, 300, 400, 'AFTER')
-    act = Image.open('/home/claude/shots/actions.png').convert('RGB'); put(act.crop((0, 0, 1680, 276)), 680, y, 1520, 250, 'IN ACTION')
-    play = Image.open('/home/claude/shots/cam_play.png').convert('RGB'); put(play.crop((0, 0, 480, 300)), 680, y + 300, 360, 225, 'BROADCAST'); put(play.crop((0, 300, 480, 600)), 1060, y + 300, 360, 225, 'CLOSE')
+    act = Image.open('shots/actions.png').convert('RGB'); put(act.crop((0, 0, 1680, 276)), 680, y, 1520, 250, 'IN ACTION')
+    play = Image.open('shots/cam_play.png').convert('RGB'); put(play.crop((0, 0, 480, 300)), 680, y + 300, 360, 225, 'BROADCAST'); put(play.crop((0, 300, 480, 600)), 1060, y + 300, 360, 225, 'CLOSE')
     put(play.crop((480, 0, 960, 300)), 1440, y + 300, 360, 225, 'TELE')
-    sheet.save('/home/claude/shots/showcase.png', quality=92); print('ok')
+    sheet.save('shots/showcase.png', quality=92); print('ok')
 asyncio.run(main())

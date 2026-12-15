@@ -1,4 +1,4 @@
-import sys, os; sys.path.insert(0, "/home/claude/tests-3d"); import cdnfix
+import sys, os; import cdnfix
 # keeper action pictures: a shot is set up like klab, then frames are rendered from a chosen camera every few ticks
 # usage: kseq.py  (env CASE=name to pick one)
 import asyncio, json, io
@@ -65,7 +65,7 @@ async def main():
                 frames.append(im)
             cols = 5; W = Image.new('RGB', (320 * cols, 200 * ((len(frames) + cols - 1) // cols)))
             for i, im in enumerate(frames): W.paste(im, ((i % cols) * 320, (i // cols) * 200))
-            W.save(f'/home/claude/shots/kseq_{name}_{view}.png'); print('saved', name, view)
+            W.save(f'shots/kseq_{name}_{view}.png'); print('saved', name, view)
         print('ERR', errs)
         await br.close()
 asyncio.run(main())

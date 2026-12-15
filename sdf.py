@@ -1,10 +1,13 @@
 # the base footballer, sculpted as smooth overlapping shapes (a signed distance field) around the game's rest skeleton,
 # then turned into surfaces with marching cubes. One surface per region: the body (skin), shirt, collar, cuffs, shorts,
 # socks, sock bands, boots and soles. Units are game units (1 = 3.52 cm), z up, facing +x.
+import os
+HERE = os.path.dirname(os.path.abspath(__file__)) + os.sep
+OUT = os.environ.get('TURF_BUILD', HERE + 'build' + os.sep + 'model') + os.sep; os.makedirs(OUT, exist_ok=True)
 import json, numpy as np
 from skimage import measure
 
-R = json.load(open('/home/user/work/rest.json'))
+R = json.load(open(HERE + 'rest.json'))
 V = lambda a: np.array(a, float)
 O, NECK = V(R['o']), V(R['neck'])
 LEG = [{k: V(v) for k, v in L.items()} for L in R['legs']]
@@ -191,14 +194,14 @@ for k, d in parts.items():
     v += np.array([X0, Y0, Z0])
     out[k + '_v'] = v.astype(np.float32); out[k + '_f'] = f.astype(np.int32)
     print(k, len(v), len(f))
-np.savez_compressed('/home/user/work/raw.npz', **out)
+np.savez_compressed(OUT + 'raw.npz', **out)
 # what hides the skin: the kit, but with the sleeves and shorts legs a little shorter, so the skin stays whole just inside
 # the openings (no ragged cut edge showing up a sleeve)
 coverShirt = shirt.copy(); coverShorts = shorts.copy()
 for a in armP: coverShirt = np.where(along(a['sh'], a['el']) > SLV - .14, np.maximum(coverShirt, 1), coverShirt)
 for l in legP: coverShorts = np.where(along(l['hip'], l['kn']) > SH_T - .1, np.maximum(coverShorts, 1), coverShorts)
 cover = np.minimum.reduce([coverShirt, coverShorts, socks, boots]).reshape(shape)
-np.save('/home/user/work/cover.npy', cover.astype(np.float32))
+np.save(OUT + 'cover.npy', cover.astype(np.float32))
 # which shape each point belongs to, for the skin weights: arm or the rest of the body; sleeve or the rest of the shirt
-np.savez_compressed('/home/user/work/fields.npz', arm=armAll.reshape(shape).astype(np.float32), core=core.reshape(shape).astype(np.float32),
+np.savez_compressed(OUT + 'fields.npz', arm=armAll.reshape(shape).astype(np.float32), core=core.reshape(shape).astype(np.float32),
                     sleeve=sleeves.reshape(shape).astype(np.float32), tee=tee.reshape(shape).astype(np.float32))

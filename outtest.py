@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0, "/home/claude/tests-3d"); import cdnfix
+import sys; import cdnfix
 import asyncio, io, json
 from playwright.async_api import async_playwright
 from PIL import Image
@@ -27,5 +27,5 @@ async def main():
             ims.append(Image.open(io.BytesIO(await pg.screenshot())).convert('RGB').resize((480, 300)) if not __import__('os').environ.get('FULL') else Image.open(io.BytesIO(await pg.screenshot())).convert('RGB').resize((960,600)))
         W0, H0 = ims[0].size; cols = 3 if W0 < 900 else 2; im = Image.new('RGB', (W0 * cols, H0 * ((len(ims) + cols - 1) // cols)))
         for i, x in enumerate(ims): im.paste(x, (i % cols * W0, i // cols * H0))
-        im.save('/home/claude/shots/out_seq.png'); print('ERR', errs, logs[:3]); await br.close()
+        im.save('shots/out_seq.png'); print('ERR', errs, logs[:3]); await br.close()
 asyncio.run(main())

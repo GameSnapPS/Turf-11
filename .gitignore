@@ -1,0 +1,4 @@
+shots/
+build/
+.threejs/
+__pycache__/

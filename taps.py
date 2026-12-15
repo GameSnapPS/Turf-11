@@ -1,4 +1,4 @@
-import sys, os; sys.path.insert(0, "/home/claude/tests-3d"); import cdnfix
+import sys, os; import cdnfix
 # shoot-key timing: one tap, two quick taps, two slow taps, a hold, a tap then pass, and a defender stealing it during the wind-up
 import asyncio, json
 from playwright.async_api import async_playwright

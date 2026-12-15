@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0, "/home/claude/tests-3d"); import cdnfix
+import sys; import cdnfix
 import asyncio, json
 from playwright.async_api import async_playwright
 URL = 'http://127.0.0.1:8765/index.html'
@@ -30,7 +30,7 @@ async def main():
         await pg.keyboard.press('Escape')
         R['closed'] = await ev("() => [document.getElementById('sCtl').classList.contains('hidden'), !document.getElementById('sTitle').classList.contains('hidden')]")
         R['noHow'] = await ev("() => [!document.getElementById('bHow'), !document.getElementById('sHow'), !/how to play/i.test(document.body.innerText)]")
-        await pg.screenshot(path='/home/claude/shots/title_after.png')
+        await pg.screenshot(path='shots/title_after.png')
         # persistence
         await pg.reload(); await pg.wait_for_timeout(800)
         R['afterReload'] = await ev("() => [JL.CTL.preset, JL.KB().shoot, JL.KB().pass, JL.KB().sprint]")
@@ -53,7 +53,7 @@ async def main():
         R['shotWithD'] = await ev("() => JL.S.stats.shots")
         await pg.keyboard.press('Escape'); await pg.wait_for_timeout(200)
         await pg.click('#psCtl'); await pg.click('#setCtl'); await pg.wait_for_timeout(200)
-        await pg.screenshot(path='/home/claude/shots/controls.png')
+        await pg.screenshot(path='shots/controls.png')
         R['fromPause'] = await ev("() => [JL.S.paused, document.getElementById('ctlDesc').textContent.slice(0, 30)]")
         await pg.keyboard.press('Escape'); R['escToSettings'] = await ev("() => !document.getElementById('sSet').classList.contains('hidden')")
         await pg.keyboard.press('Escape')
@@ -61,6 +61,6 @@ async def main():
         for k, v in R.items(): print(k, json.dumps(v))
         print('ERRORS', errs)
         pg2 = await br.new_page(viewport={'width': 400, 'height': 780}); await pg2.goto(URL); await pg2.wait_for_timeout(600)
-        await pg2.click('#bCtl'); await pg2.click('#setCtl'); await pg2.wait_for_timeout(200); await pg2.screenshot(path='/home/claude/shots/controls400.png')
+        await pg2.click('#bCtl'); await pg2.click('#setCtl'); await pg2.wait_for_timeout(200); await pg2.screenshot(path='shots/controls400.png')
         await br.close()
 asyncio.run(main())

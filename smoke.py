@@ -1,4 +1,4 @@
-import sys, os; sys.path.insert(0, "/home/claude/tests-3d"); import cdnfix
+import sys, os; import cdnfix
 import asyncio, json
 from playwright.async_api import async_playwright
 JS = r'''() => {
@@ -16,7 +16,12 @@ async def main():
         br = await p.chromium.launch(args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']); pg = await br.new_page(viewport={'width': 900, 'height': 600})
         errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(os.environ.get('TURL', 'http://127.0.0.1:8765/index.html')); await pg.wait_for_timeout(1500)
-        print(json.dumps(await pg.evaluate(JS)))
+        res = await pg.evaluate(JS)
+        print(json.dumps(res))
         print('ERR', errs)
         await br.close()
+    # fail (exit code 1) on a page error or a ball that went NaN, so this can gate a commit
+    bad = errs or [m for m in res if m['nan']]
+    if bad: print('SMOKE FAILED'); sys.exit(1)
+    print('SMOKE OK')
 asyncio.run(main())

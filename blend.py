@@ -1,8 +1,10 @@
 # Blender: build the character from the sculpted surfaces: hide skin under the kit, smooth and lighten each part to a game
 # budget, colour the regions, render front / side / back, and save the .blend and the game mesh.
+import os
+HERE = os.path.dirname(os.path.abspath(__file__)) + os.sep
+OUT = os.environ.get('TURF_BUILD', HERE + 'build' + os.sep + 'model') + os.sep; os.makedirs(OUT, exist_ok=True)
 import bpy, bmesh, numpy as np, json, sys, math
 from scipy.ndimage import map_coordinates
-OUT = '/home/user/work/'
 raw = np.load(OUT + 'raw.npz'); cover = np.load(OUT + 'cover.npy')
 H, X0, Y0, Z0 = .25, -9, -18, -.6
 TARGET = dict(hair0=600, hair1=420, hair2=1100, body=4600, shirt=2600, collar=240, cuff=260, shorts=1500, socks=800, sband=260, boots=1100, sole=360)

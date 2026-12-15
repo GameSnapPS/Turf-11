@@ -1,4 +1,4 @@
-import sys, os; sys.path.insert(0, "/home/claude/tests-3d"); import cdnfix
+import sys, os; import cdnfix
 # keeper lab: exact shots (no aiming error, fixed contact) from set positions at the computer's keeper; traces what he does.
 # usage: klab.py [diffs...]   env N trials, ONLY filter
 import asyncio, json
