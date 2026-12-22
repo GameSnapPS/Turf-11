@@ -1,6 +1,6 @@
 # Dribbling and tap-to-sprint
 
-**Status: planned, on hold.** Back to [[To-do and ideas]]
+**Status: done** (`BURST_TAP`, `burstOf`, `dribLayer` and the dribbling part of `ballTick` in `game.js`). Back to [[To-do and ideas]]
 
 ## Goal
 - The ball stays close and gets touched in time with the steps.
@@ -12,7 +12,7 @@
 - When the tapping stops, the burst fades and the ball comes back close.
 - Never lose the ball just from sprinting.
 
-## Plan
+## How it works
 1. A "burst" level that taps raise and that fades over time. It sets speed between run and sprint. Only for your player; the AI stays the same.
 2. Each stride has a "touch" that nudges the ball forward. The touch is bigger when bursting, and there's a safe maximum distance.
 3. A small kick of the leg, timed to the touch.

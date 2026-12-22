@@ -127,14 +127,14 @@ const inOwnBox = (T, x, y) => { const a = toA(T, x); return a > -20 && a < BOX_D
 // ---------- input ----------
 const keys = {}, pressed = {}, released = {};
 const ACTIONS = [['up', 'Move up'], ['down', 'Move down'], ['left', 'Move left'], ['right', 'Move right'], ['pass', 'Pass'], ['shoot', 'Shoot / slide'],
-  ['chip', 'Chip / cross'], ['thru', 'Through ball'], ['sw', 'Switch (point at a player)'], ['cyc', 'Switch to next'], ['sprint', 'Sprint']];
+  ['chip', 'Chip / cross'], ['thru', 'Through ball'], ['sw', 'Switch (point at a player)'], ['cyc', 'Switch to next'], ['sprint', 'Sprint (tap)']];
 const PRESETS = {
   classic: { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], pass: ['KeyM', null], shoot: ['KeyJ', null], chip: ['KeyL', null], thru: ['KeyI', null], sw: ['KeyQ', null], cyc: ['KeyE', null], sprint: ['KeyP', 'KeyO'] },
-  arrows: { up: ['ArrowUp', null], down: ['ArrowDown', null], left: ['ArrowLeft', null], right: ['ArrowRight', null], pass: ['KeyS', null], shoot: ['KeyD', null], chip: ['KeyA', null], thru: ['KeyW', null], sw: ['KeyQ', null], cyc: ['KeyR', null], sprint: ['KeyE', 'ShiftLeft'] }
+  arrows: { up: ['ArrowUp', null], down: ['ArrowDown', null], left: ['ArrowLeft', null], right: ['ArrowRight', null], pass: ['KeyS', null], shoot: ['KeyD', null], chip: ['KeyA', null], thru: ['KeyW', null], sw: ['KeyQ', null], cyc: ['KeyR', null], sprint: ['KeyE', 'KeyF'] }   // (not Shift: tapping it brings up Windows' Sticky Keys)
 };
 const PRESET_TEXT = {
-  classic: 'WASD or the arrows to move, with the actions under your right hand: M pass, J shoot (tap twice for a power shot), L chip, I through ball, Q and E switch, P or O sprint.',
-  arrows: 'The arrows to move, with the actions under your left hand: S pass, D shoot (tap twice for a power shot), A chip, W through ball, Q and R switch, E or Shift sprint.',
+  classic: 'WASD or the arrows to move, with the actions under your right hand: M pass, J shoot (tap twice for a power shot), L chip, I through ball, Q and E switch. Tap P or O to sprint: the faster you tap, the faster you go.',
+  arrows: 'The arrows to move, with the actions under your left hand: S pass, D shoot (tap twice for a power shot), A chip, W through ball, Q and R switch. Tap E or F to sprint: the faster you tap, the faster you go.',
   custom: 'Your own keys. Click any key to change it.'
 };
 const CTL = { preset: 'classic', custom: null };
@@ -1165,7 +1165,10 @@ function knockDown(q, a) {
 }
 
 // ---------- you ----------
-function humanTick(T, dt, moveOnly) {
+// sprinting is tapped, not held: each tap adds to a burst that fades on its own. About 2 taps a second is a small burst, 4 a good
+// one, 6 or more flat out. It belongs to the team, so it carries over when you switch player.
+const BURST_TAP = .26, BURST_T = .6;
+const burstOf = T => (T.burst || 0) * Math.exp(-Math.max(0, S.now - (T.burstAt || 0)) / BURST_T);function humanTick(T, dt, moveOnly) {
   const b = S.ball;
   let p = T.ctl;
   if (!p || p.gk) { p = nearestTo(T, b.x, b.y, true); setCtl(T, p); }
@@ -1177,12 +1180,15 @@ function humanTick(T, dt, moveOnly) {
     if (!down('sw') || b.owner === p) { const n = b.owner === p ? null : T.swPick; T.swAim = false; T.swPick = null; if (n) { setCtl(T, n); p = n; } }
   }
   if (hit('cyc') && b.owner !== p) { const list = T.players.filter(q => !q.gk).sort((u, v) => hyp(u.x - b.x, u.y - b.y) - hyp(v.x - b.x, v.y - b.y)); p = list[(list.indexOf(p) + 1) % list.length]; setCtl(T, p); }
-  p.dvx = p.dvy = 0; p.sprinting = false;
+  p.dvx = p.dvy = 0; p.sprinting = false; p.spK = 1;
+  if (hit('sprint')) { T.burst = Math.min(1, burstOf(T) + BURST_TAP); T.burstAt = S.now; }
+  // (a tired player's burst is weaker)
+  p.burst = Math.min(1, burstOf(T) * 1.12) * clamp((p.stamina - .03) / .17, 0, 1);
   const iv = inputVec(), has = b.owner === p, moving = !!(iv.x || iv.y);
   const aim = moving ? Math.atan2(iv.y, iv.x) : p.face, ax = Math.cos(aim), ay = Math.sin(aim);
   if (p.aimA != null && (p.charge === 'shoot' || p.tap)) { if (moving) p.aimA += clamp(angDiff(p.aimA, aim), -3.2 * dt, 3.2 * dt); p.aimAt = S.now; }
   if (p.state === 'run') {
-    const spr = down('sprint') && p.stamina > .05, max = (spr ? SPRINT : RUN) * p.spd * (has ? .92 : 1);
+    const spr = p.burst > .1, max = lerp(RUN, SPRINT, p.burst) * p.spd * (has ? .92 : 1);
     // a pass is on its way to you: your player goes to meet it (or runs onto a through ball). While you keep holding the
     // direction you passed in, it's ignored; press a different direction (or let go and press again) and it nudges the run.
     if (!has && !b.owner && b.intended === p && S.now < b.intendedUntil) {
@@ -1192,7 +1198,7 @@ function humanTick(T, dt, moveOnly) {
       if (moving && !T.passKeys) { p.dvx = p.dvx * .55 + iv.x * max * .45; p.dvy = p.dvy * .55 + iv.y * max * .45; }
     }
     else {
-      if (moving) { p.dvx = iv.x * max; p.dvy = iv.y * max; p.sprinting = spr; p.autoUntil = 0; }
+      if (moving) { p.dvx = iv.x * max; p.dvy = iv.y * max; p.sprinting = spr; p.spK = p.burst; p.autoUntil = 0; }
       else if (p.autoUntil > S.now && p.autoT) moveTo(p, p.autoT.x, p.autoT.y, true);
       // a loose ball about to roll right past you: your player moves towards it a bit (unless you're steering away from it)
       if (!has && !b.owner && !b.inNet && p.kickCD <= 0 && !(b.last === p && S.lastKick && S.now - S.lastKick.t < .6)) {
@@ -1356,7 +1362,7 @@ function timers(p, dt) {
   p.kickCD -= dt; p.tackleCD -= dt; if (p.stagger > 0) p.stagger -= dt;
   if (p.state === 'dive' && p.dv) { const D = p.dv, t = S.now - D.at; if (!D.land && t > .12 && diveHips(p) <= 7) D.land = S.now; if ((D.land && S.now - D.land > .24) || t > 1.6) p.stT = 0; }
   if (p.state !== 'run') { p.stT -= dt; if (p.stT <= 0) endState(p); }
-  if (p.sprinting && hyp(p.vx, p.vy) > RUN * .9) p.stamina = Math.max(0, p.stamina - .2 * dt); else p.stamina = Math.min(1, p.stamina + .09 * dt);
+  if (p.sprinting && hyp(p.vx, p.vy) > RUN * .9) p.stamina = Math.max(0, p.stamina - .2 * (isCtl(p) ? p.spK ?? 1 : 1) * dt); else p.stamina = Math.min(1, p.stamina + .09 * dt);
   if (p.jz > 0 || p.jvz > 0) { p.jvz -= GRAV * dt; p.jz += p.jvz * dt; if (p.jz <= 0) { p.jz = 0; p.jvz = 0; } }
 }
 function endState(p) {
@@ -1368,7 +1374,7 @@ function endState(p) {
 function physicsPlayers(dt) {
   const P = S.players;
   for (const p of P) {
-    let dvx = p.dvx, dvy = p.dvy, acc = S.ball.owner === p ? ACC * .8 : ACC;
+    let dvx = p.dvx, dvy = p.dvy, acc = S.ball.owner === p ? ACC * .8 * (isCtl(p) ? 1 - .3 * (p.burst || 0) : 1) : ACC;   // (bursting with the ball, your turns are wider)
     if (p.state === 'slide') { const f = Math.exp(-2.4 * dt); p.vx *= f; p.vy *= f; acc = 0; }
     else if (p.state === 'dive') { const f = Math.exp(-(p.dv && p.dv.land ? 14 : p.dv ? .2 : 1.6) * dt); p.vx *= f; p.vy *= f; acc = 0; }
     else if (p.state === 'fallen' || p.state === 'getup') { dvx = dvy = 0; acc = 700; }
@@ -1425,8 +1431,11 @@ function stateContacts(p) {
 }
 
 // ---------- the ball ----------
+// how far through a stride he is since his last touch of the ball (0 to 1): the right foot meets it as it comes through
+const TOUCH_PH = .9, strideU = p => ((p.ph / TAU - TOUCH_PH) % 1 + 1) % 1;
 function ballTick(dt) {
-  const b = S.ball; b.px = b.x; b.py = b.y; b.pz = b.z;
+  const b = S.ball; if (b.drib && b.drib.o !== b.owner) b.drib = null;
+  b.px = b.x; b.py = b.y; b.pz = b.z;
   if (b.carry) { carryTick(b, dt); return; }
   const o = b.owner;
   if (o) {
@@ -1435,15 +1444,24 @@ function ballTick(dt) {
       if (R) { b.x = R.ball[0]; b.y = R.ball[1]; b.z = Math.max(0, R.ball[2] - BR); } else { b.x = o.x + Math.cos(o.face) * 8; b.y = o.y + Math.sin(o.face) * 8; b.z = 28; }
       b.vx = o.vx; b.vy = o.vy; b.vz = 0; calm(b); return;
     }
-    // dribbling: the ball sits just ahead in the direction you're running, trails round a sharp turn,
-    // and at a sprint gets knocked further ahead every stride (where a defender can nick it)
-    const sp = hyp(o.vx, o.vy), mx = sp > 25 ? o.vx / sp : Math.cos(o.face), my = sp > 25 ? o.vy / sp : Math.sin(o.face);
-    let fx = Math.cos(o.face) * .4 + mx * .6, fy = Math.sin(o.face) * .4 + my * .6; const fl = hyp(fx, fy) || 1; fx /= fl; fy /= fl;
-    const spr = clamp((sp - RUN) / (SPRINT - RUN), 0, 1), ahead = PR + 6 + sp * .03 + spr * 12 * (.5 + .5 * Math.sin(o.ph));
-    // the ball is pulled towards that spot by a damped spring that also matches the dribbler's speed, so it keeps its
-    // place on a straight run but carries on for a moment when you turn sharply
-    const tx = o.x + fx * ahead, ty = o.y + fy * ahead, w = 10 - 3 * spr;
-    b.vx += (w * w * (tx - b.x) + 2 * w * (o.vx - b.vx)) * dt; b.vy += (w * w * (ty - b.y) + 2 * w * (o.vy - b.vy)) * dt;
+    // dribbling: once a stride the foot knocks the ball on, it runs ahead and he catches it up, just as the foot comes through again.
+    // Between touches it mostly keeps its line, and the touch turns it, so on a turn it swings round him. The push is bigger
+    // the faster he goes, and biggest in your own burst (where a defender can nick it), but never more than he can catch up in a stride.
+    const sp = hyp(o.vx, o.vy), me = isCtl(o), mx = sp > 25 ? o.vx / sp : Math.cos(o.face), my = sp > 25 ? o.vy / sp : Math.sin(o.face);
+    const fx = Math.cos(o.face) * .4 + mx * .6, fy = Math.sin(o.face) * .4 + my * .6, want = hyp(fx, fy) > .05 ? Math.atan2(fy, fx) : o.face;
+    const spr = clamp(me ? (sp / (.92 * o.spd) - RUN) / (SPRINT - RUN) : (sp - RUN) / (SPRINT - RUN), 0, 1), go = Math.min(1, sp / (RUN * .8));
+    let D = b.drib; if (!D || D.o !== o) D = b.drib = { o, a: Math.atan2(b.y - o.y, b.x - o.x), amp: 0, x: null, y: 0 };
+    const u = strideU(o), near = Math.exp(-((Math.min(u, 1 - u) / .18) ** 2));
+    // about to kick: a shorter touch, to have it at his feet
+    const amp = go * (me ? 4.5 + 20 * spr : 4 + 4.5 * spr) * (me && (o.charge || o.buffer || o.tap || o.wind) ? .3 : 1);
+    D.amp += (amp - D.amp) * Math.min(1, (amp < D.amp ? 9 : 5) * dt);
+    D.a += clamp(angDiff(D.a, want) * (6 + 8 * near) * (me ? 1 - .3 * spr : 1), -11, 11) * dt;
+    const cx = Math.cos(D.a), cy = Math.sin(D.a), base = PR + (me ? 3 - 6 * spr : 2.4) + sp * .03; let ahead = base + D.amp * 4 * u * (1 - u);
+    // (you don't knock it out of play yourself: near a line the push is shorter)
+    if (me) { const room = Math.min(cx > .01 ? (PW - 3 - o.x) / cx : cx < -.01 ? (3 - o.x) / cx : 1e9, cy > .01 ? (PH - 3 - o.y) / cy : cy < -.01 ? (3 - o.y) / cy : 1e9); ahead = Math.max(base, Math.min(ahead, room)); }
+    // a damped spring keeps it to that path, so it still carries on for a moment when he stops or turns sharply
+    const ox = cx * ahead, oy = cy * ahead, lim = v => clamp(v, -320, 320), rx = D.x == null ? 0 : lim((ox - D.x) / dt), ry = D.x == null ? 0 : lim((oy - D.y) / dt), w = 10; D.x = ox; D.y = oy;
+    b.vx += (w * w * (o.x + ox - b.x) + 2 * w * (o.vx + rx - b.vx)) * dt; b.vy += (w * w * (o.y + oy - b.y) + 2 * w * (o.vy + ry - b.vy)) * dt;
     b.x += b.vx * dt; b.y += b.vy * dt; b.z = Math.max(0, b.z - 220 * dt); b.vz = 0; calm(b);
     b.roll += sp * dt * .16; return;
   }
@@ -2018,7 +2036,7 @@ function startRestart(kind, ti, x, y) {
   tk.holding = kind === 'throw'; tk.hw = tk.holding ? 1 : 0;
   b.owner = tk; b.last = tk; b.lastTeam = ti; b.fromSet = S.now;
   // corners wait a few seconds so both teams can get into the box (the pitch is big now)
-  S.restart = { kind, team: ti, taker: tk, px, py, t: 0, aim: face, delay: kind === 'corner' ? (S.demo ? 2.6 : rnd(3.4, 4.2)) : S.demo ? .5 : rnd(.9, 1.4) };
+  S.restart = { kind, team: ti, taker: tk, px, py, bx: b.x, by: b.y, face, t: 0, rt: 0, stage: 'ready', aim: face, delay: kind === 'corner' ? (S.demo ? 2.6 : rnd(3.4, 4.2)) : S.demo ? .5 : rnd(.9, 1.4) };
   S.phase = 'restart';
   if (S.human === ti) setCtl(T, tk);
   if (!S.demo) { toast(kind === 'throw' ? 'Throw-in' : 'Corner'); sfx('whistle', .5); }
@@ -2206,6 +2224,12 @@ function mirrorPose(Q) {
   for (const [a, b] of [['thR', 'thL'], ['knR', 'knL'], ['abR', 'abL'], ['aTR', 'aTL'], ['aAR', 'aAL'], ['aKR', 'aKL']]) { const t = Q[a]; Q[a] = Q[b]; Q[b] = t; }
   Q.rol = -Q.rol; return Q;
 }
+// the little kick of each dribbling touch: the foot flicks through the ball, more the harder he's knocking it on
+function dribLayer(p, P) {
+  const D = S.ball.drib; if (!D || D.o !== p || p.holding || p.state !== 'run' || p.gk) return;
+  const u = strideU(p), d = u > .5 ? u - 1 : u, w = Math.exp(-((d / (d < 0 ? .07 : .1)) ** 2)) * Math.min(1, p.mv * 1.4), k = clamp(D.amp / 20, 0, 1);
+  P.thR += w * (.06 + .2 * k); P.knR = lerp(P.knR, .12, w * (.45 + .45 * k));
+}
 function kickLayer(p, P) {
   const t = p.kT; if (t > .38) return 0;
   const w = ease(t / .025) * (1 - ease((t - .16) / .22));
@@ -2298,6 +2322,7 @@ function headLayer(p, P) {
 function poseOf(p) {
   const P = locoPose(p), st = p.state, prog = p.stN > 0 ? 1 - p.stT / p.stN : 1;
   let act = p.plw || 0;   // (bending to the ball, his feet are planted: no stride)
+  dribLayer(p, P);
   readyLayer(p, P, p.gw);
   if (p.gk) spreadLayer(p, P);
   // a keeper keeps his hands up in front of him, walking, jogging or backpedalling: no arm swing
@@ -3560,7 +3585,7 @@ function setHint() {
   const P = S.pens;
   $('hint').innerHTML = S.phase === 'pens' && P
     ? (P.humanShoots ? `<b>Your penalty</b><br>${kb1('up')}${kb1('down')} aim, hold ${kb1('shoot')} for power and let go to shoot` : `<b>You're in goal</b><br>Hold ${kb1('up')} or ${kb1('down')} and press ${kb1('shoot')} to dive`)
-    : `${moveKeys(true)} move &nbsp;${kbd('pass')} pass &nbsp;${kbd('chip')} chip<br>Hold ${kbd('shoot')} shoot (or slide), tap twice: power<br>${kbd('thru')} through ball &nbsp;${kbd('sw')}${kbd('cyc')} switch<br>${kbd('sprint')} sprint &nbsp;<kbd>Esc</kbd> pause &nbsp;<kbd>H</kbd> hide`;
+    : `${moveKeys(true)} move &nbsp;${kbd('pass')} pass &nbsp;${kbd('chip')} chip<br>Hold ${kbd('shoot')} shoot (or slide), tap twice: power<br>${kbd('thru')} through ball &nbsp;${kbd('sw')}${kbd('cyc')} switch<br>Tap ${kbd('sprint')} sprint &nbsp;<kbd>Esc</kbd> pause &nbsp;<kbd>H</kbd> hide`;
 }
 function refreshKeyText() { setHint(); }
 let ctlFrom = 'sTitle', capturedAt = 0;
