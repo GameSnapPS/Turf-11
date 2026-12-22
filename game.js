@@ -343,6 +343,7 @@ function step(dt) {
     default: idleTick(dt);
   }
   netTick(dt);
+  visTick(dt);
   clearEdges();
 }
 function idleTick(dt) {
@@ -1430,7 +1431,144 @@ function stateContacts(p) {
   }
 }
 
-// ---------- the ball ----------
+// ---------- the ball you see while someone's dribbling ----------
+// The game plays with S.ball, which is always within reach. What's drawn (b.vis, next to S.ball) only ever does one of two things: it rolls in
+// a straight line, slowing on the grass, or a foot is on it. He knocks it on with little touches; when he turns, the nearer foot goes to it
+// and cuts it with the inside or the outside, or on a sharp turn guides it round close to his body with the side of his foot. The leg that does it is put on
+// the ball in V.rig, a copy of his skeleton that's only for drawing. None of this can change the play.
+const FOOT_PH = { R: .9, L: .4 };   // when in the stride each foot comes through to meet the ball
+const footD = (p, K) => { const d = (((p.ph / TAU - FOOT_PH[K]) % 1) + 1) % 1; return d > .5 ? d - 1 : d; };
+const VT = { at: 18, swing: .1, out: .13 };
+// where he'll be, and how fast he'll be going, in T seconds, the way he's trying to run now
+function visAhead(o, T) {
+  const ex = o.dvx - o.vx, ey = o.dvy - o.vy, e = hyp(ex, ey), t1 = Math.min(T, e / (ACC * .7)), k = e > 1 ? t1 * ACC * .7 / e : 1, vx = o.vx + ex * k, vy = o.vy + ey * k;
+  return { x: o.x + (o.vx + vx) / 2 * t1 + vx * (T - t1), y: o.y + (o.vy + vy) / 2 * t1 + vy * (T - t1), vx, vy };
+}
+// the next time a foot comes through, at least about `want` seconds from now
+function visNext(o, want) {
+  const c = cadence(Math.max(hyp(o.vx, o.vy), hyp(o.dvx, o.dvy))); let N = null;
+  for (const K of ['R', 'L']) { let t = ((-footD(o, K) % 1) + 1) % 1 / c; while (t < want * .75) t += 1 / c; if (!N || t < N.t) N = { K, t }; }
+  return N;
+}
+// where the ball should be when he gets to it in T seconds: just in front of the foot that will meet it
+function visSpot(o, T, K) {
+  const q = visAhead(o, T), v = hyp(q.vx, q.vy), hx = v > 30 ? q.vx / v : Math.cos(o.face), hy = v > 30 ? q.vy / v : Math.sin(o.face), s = K === 'R' ? 2.5 : -2.5;
+  const tn = hyp(o.vx, o.vy) > 40 && hyp(o.dvx, o.dvy) > 40 ? Math.abs(angDiff(Math.atan2(o.vy, o.vx), Math.atan2(o.dvy, o.dvx))) : 0;
+  const at = tn > .35 ? VT.at - 2.5 : VT.at + (S.ball.drib ? S.ball.drib.amp * .12 : 0);   // (tight to him on a turn)
+    // (a little further on the faster he's going)
+  return { x: clamp(q.x + hx * at - hy * s, 4, PW - 4), y: clamp(q.y + hy * at + hx * s, 4, PH - 4), v };
+}
+// the touch that would send it there: its new speed, and how it slows
+function visAim(o, V) {
+  const sp = Math.max(hyp(o.vx, o.vy), hyp(o.dvx, o.dvy)), A = S.ball.drib ? clamp(S.ball.drib.amp, 2, 11) : 3, kick = isCtl(o) && (o.charge || o.buffer || o.tap || o.wind), turn = hyp(o.dvx - o.vx, o.dvy - o.vy) > 70;
+  const N = visNext(o, (kick || turn || A < 9 ? .5 : 1) / cadence(sp)), G = visSpot(o, N.t, N.K); let mx = (G.x - V.x) / N.t, my = (G.y - V.y) / N.t; const m = hyp(mx, my) || 1, c = Math.min(1, 430 / m); mx *= c; my *= c;
+  const a = m * c < 20 ? 0 : Math.min(8 * A / (N.t * N.t), 230, 1.6 * m * c / N.t), ux = mx / (m * c), uy = my / (m * c);
+  return { vx: mx + ux * a * N.t / 2, vy: my + uy * a * N.t / 2, ax: -ux * a, ay: -uy * a, N, v: G.v };
+}
+// where a foot's ankle goes for a touch that changes the ball's speed by (jx, jy): behind it to knock it on, at its side to cut it
+function visFoot(o, V, C) {
+  const fx = Math.cos(o.yaw), fy = Math.sin(o.yaw);
+  const w = C.sole ? .7 : C.w, sd = -Math.sign(C.c) * w * (BR + 2.1), bk = lerp(BR + FIG.foot - .8, FIG.foot - .7, w), F = { x: V.x - fx * bk - fy * sd, y: V.y - fy * bk + fx * sd, z: 3.3 };
+  if (!C.sole) return F;
+  // guiding it round a turn: the side of the foot on the outside of the ball, or as far round it as his leg gets from where he is
+  const s = C.K === 'R' ? FIG.hipW : -FIG.hipW, hx = o.x - fy * s, hy = o.y + fx * s, dx = hx - V.x, dy = hy - V.y, d = hyp(dx, dy) || 1, m = lerp(BR + 2.1, BR + FIG.foot - .8, Math.abs(dx * fx + dy * fy) / d), nx = V.x + dx / d * m, ny = V.y + dy / d * m;
+  let k = 0; while (k < 1 && hyp(lerp(F.x, nx, k) - hx, lerp(F.y, ny, k) - hy) > 17) k += .1;
+  C.q = C.q == null ? k : C.q + (Math.min(1, k) - C.q) * .35;
+  return { x: lerp(F.x, nx, C.q), y: lerp(F.y, ny, C.q), z: 3.3 };
+}
+function visTick(dt) {
+  const b = S.ball; if (!b) return;
+  const o = b.owner; let V = b.vis;
+  // the ball's gone while he was down over it: he comes back up smoothly
+  if (V && V.o && V.o !== o && V.dip > .5) S.rise = { p: V.o, d: V.dip, rig: null };
+  const U = S.rise; if (U) { U.d *= Math.exp(-14 * dt); if (U.d < .2 || U.p === o || U.p.state !== 'run' || U.p.holding || !S.players.includes(U.p)) S.rise = null; else { const q = poseOf(U.p, true); U.rig = rigOf(U.p, q.P, q.dF, q.dR); rigDip(U.rig, U.d, null, U.p.yaw); } }
+  if (!o || o.holding || o.gk || b.carry || S.phase !== 'play') {
+    // kicked, lost or picked up: what's drawn joins the real ball at once (a few hundredths of a second)
+    if (V) { V.o = null; V.rig = null; const k = Math.exp(-dt / .04); V.dx *= k; V.dy *= k; if (b.carry || b.placed || (o && o.holding) || S.phase !== 'play' || hyp(V.dx, V.dy) < .2) b.vis = null; }
+    return;
+  }
+  if (!V || V.o !== o) V = b.vis = { o, x: b.x + (V ? V.dx : 0), y: b.y + (V ? V.dy : 0), dx: 0, dy: 0, vx: b.vx, vy: b.vy, ax: 0, ay: 0, N: visNext(o, .1), C: null, since: 9, rig: null, gap: 9, slip: 0, dip: 0, far: true, age: 0 };
+  const sp = hyp(o.vx, o.vy); V.since += dt; V.age += dt; V.slip = 0; V.hit = null;
+  const free = o.state === 'run' && !o.wind;
+  // just won and still on its way to him, or he's in a tackle: it's the game's own ball that's drawn
+  if (V.far && (hyp(b.x - o.x, b.y - o.y) < 27 || V.age > .5)) V.far = false;
+  const own = V.far || !free;
+  // rolling: a straight line, never backwards
+  if (own) { const k = Math.exp(-dt / .05); V.x = b.x + V.dx * k; V.y = b.y + V.dy * k; V.vx = b.vx; V.vy = b.vy; V.ax = V.ay = 0; V.C = null; V.since = 9; V.N.t = .05; }
+  else if (!(V.C && V.C.on)) {
+    const nx = V.vx + V.ax * dt, ny = V.vy + V.ay * dt; if (nx * V.vx + ny * V.vy <= 0) V.vx = V.vy = V.ax = V.ay = 0; else { V.vx = nx; V.vy = ny; }
+    V.x += V.vx * dt; V.y += V.vy * dt;
+  }
+  V.N.t -= dt;
+  let C = V.C;
+  if (!own && (!C || C.done) && V.since > .05) {
+    // time for the next touch? or is it no longer going where he is?
+    const T = Math.max(.06, V.N.t), G = visSpot(o, T, V.N.K), still = sp < 30 && hyp(o.dvx, o.dvy) < 30;
+    const px = V.x + V.vx * T + V.ax * T * T / 2, py = V.y + V.vy * T + V.ay * T * T / 2, miss = hyp(px - G.x, py - G.y), near = hyp(V.x - o.x, V.y - o.y) < 13;
+    const off = miss > (still ? 11 : 8) || (near && !still) || (still && hyp(V.x - o.x, V.y - o.y) > 25);
+    if (off || (!still && V.N.t < VT.swing && V.since > .1)) {
+      const A = visAim(o, V), jx = A.vx - V.vx, jy = A.vy - V.vy, j = hyp(jx, jy) || 1, fx = Math.cos(o.yaw), fy = Math.sin(o.yaw), a = (jx * fx + jy * fy) / j, c = (jy * fx - jx * fy) / j, bk = (V.x - o.x) * fx + (V.y - o.y) * fy;
+      const sole = (j > 60 && a < -.75) || (off && (still || bk < 6)), w = sole ? 0 : j < 25 ? 0 : clamp(Math.abs(c) * 1.3 / (Math.max(0, a) + Math.abs(c) + .01), 0, .65);
+      C = { sole, c, w, t: 0, T: off ? .07 : Math.max(.05, V.N.t), out: 0, on: false, done: false, K: V.N.K };
+      // the nearer foot, and rather one that's swinging through than one he's standing on
+      if (off) { let best = 1e9; for (const K of ['R', 'L']) { const F = visFoot(o, V, C), s = K === 'R' ? 1 : -1, d = footD(o, K), e = hyp(F.x - o.x + fy * s * FIG.hipW, F.y - o.y - fx * s * FIG.hipW) + (d > .08 && d < .45 && sp > 60 ? 4 : 0); if (e < best) { best = e; C.K = K; } } if (best > (Math.abs(angDiff(Math.atan2(o.vy, o.vx), Math.atan2(o.dvy, o.dvx))) > .3 ? 17 : 19)) C.sole = true; }   // (too far round it for a cut: he guides it instead)
+      if (C.sole) { const g = angDiff(o.yaw, Math.atan2(o.dvy, o.dvx)); C.c = !still && Math.abs(g) > .3 && Math.abs(g) < 2.9 ? Math.sign(g) : C.K === 'R' ? -1 : 1; C.q = null; }   // (into the turn, or with the inside of the foot)
+      V.C = C;
+    }
+  }
+  if (C && C.on) {
+    // his foot's on the side of it: he guides it round to the front, close to him, then lets it go
+    C.t += dt;
+    const rx = b.x - o.x, ry = b.y - o.y, r = hyp(rx, ry) || 1, k = Math.min(1, 15.5 / r), pl = V.gap > 1 ? 15 : 9, wx = o.vx + clamp((o.x + rx * k - V.x) * pl, -300, 300), wy = o.vy + clamp((o.y + ry * k - V.y) * pl, -300, 300), q = Math.min(1, (V.gap > 1 ? 45 : 26) * dt);
+    V.vx += (wx - V.vx) * q; V.vy += (wy - V.vy) * q; V.x += V.vx * dt; V.y += V.vy * dt; V.since = 0;
+    const still = sp < 30 && hyp(o.dvx, o.dvy) < 30, g = Math.abs(angDiff(still ? o.face : Math.atan2(o.dvy, o.dvx), Math.atan2(V.y - o.y, V.x - o.x)));
+    if (C.t > .1 && (g < .5 || C.t > .7) && (!still || hyp(V.vx, V.vy) < 18)) {
+      if (still) V.vx = V.vy = V.ax = V.ay = 0; else { const A = visAim(o, V); V.vx = A.vx; V.vy = A.vy; V.ax = A.ax; V.ay = A.ay; V.N = A.N; }
+      C.on = false; C.done = true; V.hit = 'sole';
+    }
+  } else if (C && !C.done) C.t += dt;
+  else if (C) { C.out += dt; if (C.out > VT.out) C = V.C = null; }
+  // the drawn skeleton, with that foot on the ball
+  const q = poseOf(o, true), R = V.rig = rigOf(o, q.P, q.dF, q.dR);
+  if (C) {
+    const s = htOf(o) / BODY_H, F = visFoot(o, V, C), L = R.legs[C.K === 'R' ? 0 : 1], u = C.on ? 1 : C.done ? 1 - ease(C.out / VT.out) : ease(Math.min(1, C.t / C.T));
+    const A = [o.x + (F.x - o.x) / s, o.y + (F.y - o.y) / s, F.z / s];
+    // he sinks into it as far as he needs to for that foot to get there, the other leg bending under him
+    const hd = Math.min(hyp(A[0] - L.hip[0], A[1] - L.hip[1]), 21.5), leg = FIG.thigh + FIG.shin - .3; V.dip += (clamp(L.hip[2] - A[2] - Math.sqrt(leg * leg - hd * hd), 0, 9) * u - V.dip) * Math.min(1, 40 * dt); rigDip(R, V.dip, L, o.yaw);
+    const reach = legTo(L, A, u, o.yaw); V.gap = reach;
+    if (!C.on && !C.done && C.t >= C.T - 1e-6) {
+      // (a foot behind the ball can't bring it back: if he's changed his mind on the way, he guides it round instead)
+      const A = visAim(o, V), jx = A.vx - V.vx, jy = A.vy - V.vy; if (!C.sole && jx * Math.cos(o.yaw) + jy * Math.sin(o.yaw) < -.6 * hyp(jx, jy) && hyp(jx, jy) > 60) { C.sole = true; C.w = 0; C.T = C.t + .034; } else
+      if (reach < (C.sole ? 2.5 : 1.6)) {
+        // there: a touch
+        V.since = 0; V.hit = C.sole ? 'trap' : C.w < .45 ? 'push' : (C.c > 0) === (C.K === 'L') ? 'inside' : 'outside';
+        if (C.sole) { C.on = true; C.t = 0; } else { V.vx = A.vx; V.vy = A.vy; V.ax = A.ax; V.ay = A.ay; V.N = A.N; C.done = true; }
+      } else if (!C.sole) { C.sole = true; C.w = 0; C.T = C.t + .034; }   // (he can't get round it: he guides it instead)
+      else if (C.t > C.T + .1 && reach > 6 || C.t > C.T + .3) { V.C = null; V.since = 0; if (V.N.t < .05) V.N = visNext(o, .1); }   // (couldn't get there: he tries again)
+    }
+  } else { V.gap = 9; V.dip *= Math.exp(-14 * dt); if (V.dip > .05) rigDip(R, V.dip, null, o.yaw); }
+  // the safety net: the picture must never leave the ball the game is playing with. It's hardly ever needed
+  const ex = b.x - V.x, ey = b.y - V.y, e = hyp(ex, ey), lim = 27; if (e > lim && !own && !(C && C.on)) { const k = (1 - lim / e) * Math.min(1, 7 * dt); V.x += ex * k; V.y += ey * k; V.slip = e * k; }
+  V.x = clamp(V.x, Math.min(3, b.x), Math.max(PW - 3, b.x)); V.y = clamp(V.y, Math.min(3, b.y), Math.max(PH - 3, b.y));
+  V.dx = V.x - b.x; V.dy = V.y - b.y;
+}
+// lowers a drawn skeleton by d, its feet (all but leg `not`, which is on its way to the ball) staying where they are
+function rigDip(R, d, not, yaw) {
+  const seen = new Set(), dn = v => { if (v && !seen.has(v)) { seen.add(v); v[2] -= d; } };
+  for (const v of [R.o, R.neck, R.hc, R.cw, R.chest]) dn(v); for (const A of R.arms) { dn(A.sh); dn(A.el); dn(A.hand); }
+  for (const L of R.legs) { const a = L.ank.slice(), h = L.heel.slice(), t = L.toe.slice(), low = Math.min(h[2], t[2]) - d; dn(L.hip); dn(L.knee); dn(L.ank); dn(L.heel); dn(L.toe); if (L !== not && low < 2.1) { const up = 2.1 - low; legTo(L, [a[0], a[1], L.ank[2] + up], 1, yaw, true); } }
+}
+// puts a leg's ankle at A (as far as it reaches), by weight w: the knee bends forwards. Returns how far short it falls
+function legTo(L, A, w, yaw, keep) {
+  const H = L.hip, B = [lerp(L.ank[0], A[0], w), lerp(L.ank[1], A[1], w), lerp(L.ank[2], A[2], w)], a = FIG.thigh, c = FIG.shin; let v = [B[0] - H[0], B[1] - H[1], B[2] - H[2]], d = Math.hypot(v[0], v[1], v[2]) || 1;
+  const r = clamp(d, 6, a + c - .15), n = [v[0] / d, v[1] / d, v[2] / d], ca = clamp((a * a + r * r - c * c) / (2 * a * r), -1, 1), sa = Math.sqrt(1 - ca * ca), f = [Math.cos(yaw), Math.sin(yaw), 0];
+  // the knee keeps bending the way it was, more to the front the more he's reaching
+  const kn = vA(H, n, vD([L.knee[0] - H[0], L.knee[1] - H[1], L.knee[2] - H[2]], n)), p0 = [L.knee[0] - kn[0] + f[0] * 4 * w, L.knee[1] - kn[1] + f[1] * 4 * w, L.knee[2] - kn[2]], pd = vD(p0, n), pl = vN([p0[0] - n[0] * pd, p0[1] - n[1] * pd, p0[2] - n[2] * pd]);
+  const ft0 = vN([L.toe[0] - L.heel[0], L.toe[1] - L.heel[1], L.toe[2] - L.heel[2]]), ft = keep ? ft0 : vN([lerp(ft0[0], f[0], w), lerp(ft0[1], f[1], w), lerp(ft0[2], -.08, w)]);
+  L.knee = vA(vA(H, n, a * ca), pl, a * sa); L.ank = vA(H, n, r); if (L.ank[2] < 2.6) L.ank[2] = 2.6; L.heel = vA(L.ank, ft, -1.2); L.toe = vA(L.ank, ft, FIG.foot);
+  return Math.hypot(A[0] - L.ank[0], A[1] - L.ank[1], A[2] - L.ank[2]);
+}
+const seenBall = () => { const b = S.ball, V = b.vis; return V ? { x: b.x + V.dx, y: b.y + V.dy, z: b.z, V } : b; };
 // how far through a stride he is since his last touch of the ball (0 to 1): the right foot meets it as it comes through
 const TOUCH_PH = .9, strideU = p => ((p.ph / TAU - TOUCH_PH) % 1 + 1) % 1;
 function ballTick(dt) {
@@ -2319,10 +2457,10 @@ function headLayer(p, P) {
   blend(P, mk({ pit: lerp(-.4, .5, u), hPit: lerp(-.3, .5, u), thR: .9, knR: 1.1, thL: -.3, knL: .8, aTR: .5, aAR: 1, aKR: .4, aTL: .5, aAL: 1, aKL: .4 }), w);
   return w;
 }
-function poseOf(p) {
+function poseOf(p, draw) {
   const P = locoPose(p), st = p.state, prog = p.stN > 0 ? 1 - p.stT / p.stN : 1;
   let act = p.plw || 0;   // (bending to the ball, his feet are planted: no stride)
-  dribLayer(p, P);
+  if (!draw) dribLayer(p, P);   // (what's drawn puts his foot on the ball instead: visTick)
   readyLayer(p, P, p.gw);
   if (p.gk) spreadLayer(p, P);
   // a keeper keeps his hands up in front of him, walking, jogging or backpedalling: no arm swing
@@ -3334,7 +3472,7 @@ function makeModel(p) {
 const _fr = BONES.map(() => new THREE.Matrix4()), _hm = new THREE.Matrix4();
 function syncModel(p, md) {
   if (!p.rig) body(p, 0);
-  const R = scaledRig(p, p.rig);
+  const V = S.ball && S.ball.vis, U = S.rise, R = scaledRig(p, V && V.o === p && V.rig || U && U.p === p && U.rig || p.rig);
   boneFrames(R, R.s, _fr);
   for (let i = 0; i < BONES.length; i++) md.bones[i].matrixWorld.copy(_fr[i]);
   // hair rides on the head bone
@@ -3348,7 +3486,7 @@ function syncPlayers() {
   if (MD.hairM) for (const H of MD.hairM) { H.instanceMatrix.needsUpdate = true; if (H.instanceColor) H.instanceColor.needsUpdate = true; }
 }
 function syncBall() {
-  const b = S.ball, m = GL.ball, L = GL.lastBall;
+  const b = seenBall(), m = GL.ball, L = GL.lastBall;
   m.position.set(b.x, b.z + BR, b.y);
   // in a player's hands: drawn where his (taller or shorter) hands are
   const o = b.owner, v = o && o.holding ? o.vs : null;
