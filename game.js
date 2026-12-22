@@ -161,16 +161,17 @@ function clearEdges() { for (const k in pressed) delete pressed[k]; for (const k
 const inMatch = () => !S.demo && ['kickoff', 'play', 'restart', 'goal', 'half', 'ft', 'pens'].includes(S.phase);
 addEventListener('keydown', e => {
   if (capture) { e.preventDefault(); captureKey(e); return; }
-  // any key (bar Escape) skips the goal-kick scene, and goes no further
-  if (e.code !== 'Escape' && !S.paused && cineShown() && seqSkip()) { e.preventDefault(); return; }
+  // Space or Enter (freshly pressed) skips the goal-kick scene, and goes no further; the playing keys don't, as they're often down when the ball goes out
+  if (SKIP_KEYS.includes(e.code) && !e.repeat && !S.paused && cineShown() && seqSkip()) { e.preventDefault(); return; }
   if (e.code === 'Escape' && !$('sCtl').classList.contains('hidden')) { closeControls(); return; }
   if (e.code === 'Escape' && !$('sSet').classList.contains('hidden')) { closeSettings(); return; }
-  if (GAME_KEYS.has(e.code) && inMatch()) e.preventDefault();
+  if (GAME_KEYS.has(e.code) && inMatch() && !S.paused) e.preventDefault();   // (paused, Space presses the menu buttons)
   if (!keys[e.code]) pressed[e.code] = true;
   keys[e.code] = true;
   if (e.code === 'Escape') togglePause();
   else if (e.code === 'KeyH' && inMatch()) toggleHint();
 });
+const SKIP_KEYS = ['Space', 'Enter', 'NumpadEnter'];
 const cineShown = () => !!(S.restart && S.restart.cine && S.phase === 'restart' && (cam.cw || 0) > .05 && S.restart.stage !== 'ready');
 addEventListener('pointerdown', e => { if (!S.paused && cineShown() && !(e.target.closest && e.target.closest('button, .scr, a, input'))) seqSkip(); });
 addEventListener('keyup', e => { keys[e.code] = false; released[e.code] = true; });
@@ -196,6 +197,18 @@ function envG(t, a, peak, d) { const g = AC.createGain(); g.gain.setValueAtTime(
 function tone(type, f0, f1, d, v) { const t = AC.currentTime, o = AC.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + d); o.connect(envG(t, .005, v, d)); o.start(t); o.stop(t + d + .05); }
 function hiss(d, v, freq, q) { const t = AC.currentTime, s = AC.createBufferSource(); s.buffer = NB; const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; s.connect(f); f.connect(envG(t, .02, v, d)); s.start(t, Math.random()); s.stop(t + d + .1); }
 function wobbleTone(f, lfo, depth, d, v, type) { const t = AC.currentTime, o = AC.createOscillator(), l = AC.createOscillator(), lg = AC.createGain(); o.type = type || 'sine'; o.frequency.value = f; l.frequency.value = lfo; lg.gain.value = depth; l.connect(lg); lg.connect(o.frequency); o.connect(envG(t, .01, v, d)); o.start(t); l.start(t); o.stop(t + d + .05); l.stop(t + d + .05); }
+// ball on the frame: the thump of the ball, a short knock, and the ring of a hollow metal tube. Its tones are those of a
+// struck bar (1 : 2.76 : 5.40 : 8.93 : 13.3), not a chord; the high ones die first, and a harder hit is a brighter one
+function clang(v) {
+  const t = AC.currentTime, f0 = 148 * (.95 + Math.random() * .1);
+  const ring = (f, d, a) => { const o = AC.createOscillator(), g = AC.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .002); g.gain.setTargetAtTime(0, t + .002, d); o.connect(g); g.connect(MG); o.start(t); o.stop(t + d * 7); };
+  for (const [r, d, a, hard] of [[1, .09, .3, 0], [2.757, .2, .3, 0], [5.404, .15, .2, .3], [8.933, .085, .13, .7], [13.34, .045, .08, 1]]) {
+    const k = a * v * Math.pow(v, hard); ring(f0 * r, d, k * .7); ring(f0 * r * 1.006, d * .8, k * .3);   // (a pair a hair apart: the shimmer)
+  }
+  tone('sine', 170, 65, .09, .5 * v);
+  const s = AC.createBufferSource(), lp = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = NB; lp.type = 'lowpass'; lp.frequency.value = 900 + 2600 * v;
+  g.gain.setValueAtTime(.4 * v, t); g.gain.setTargetAtTime(0, t, .007); s.connect(lp); lp.connect(g); g.connect(MG); s.start(t, Math.random()); s.stop(t + .08);
+}
 function sfx(n, v = 1) {
   if (!AC || muted || S.demo) return;
   try {
@@ -204,8 +217,9 @@ function sfx(n, v = 1) {
       case 'shot': tone('sine', 150, 45, .16, .8 * v); hiss(.05, .3 * v, 1500, .8); break;
       case 'chip': tone('sine', 240, 90, .11, .45 * v); break;
       case 'head': tone('triangle', 320, 150, .08, .35 * v); break;
+      case 'touch': tone('sine', 140, 70, .07, .6 * v); hiss(.04, .3 * v, 900, .8); break;
       case 'thud': tone('sine', 120, 60, .07, .3 * v); break;
-      case 'post': tone('triangle', 880, 860, .4, .35 * v); tone('sine', 1320, 1300, .28, .18 * v); break;
+      case 'post': clang(v); break;
       case 'catch': hiss(.07, .3 * v, 600, 1); tone('sine', 160, 90, .06, .3 * v); break;
       case 'parry': tone('sine', 210, 80, .09, .5 * v); hiss(.05, .25 * v, 900, 1); break;
       case 'tackle': hiss(.13, .32 * v, 700, .7); break;
@@ -536,9 +550,9 @@ const rollTime = (v0, va) => ROLL_T * (Math.atan(v0 * ROLL_S) - Math.atan(va * R
 const arriveSpeed = d => clamp(200 + d * .09, 210, 300);
 // ...and if an opponent could step into its path before it gets there, hit it firmer to beat them (as far as that's possible)
 function passPace(p, tx, ty, d) {
-  const b = S.ball, ux = (tx - b.x) / d, uy = (ty - b.y) / d, base = arriveSpeed(d); let va = base, ok = true;
+  const b = S.ball, ux = (tx - b.x) / d, uy = (ty - b.y) / d, base = arriveSpeed(d); let va = base, ok = false;
   for (const k of [0, 70, 140, 210]) {
-    va = base + k; const v0 = rollKick(d, va), k0 = ROLL_C + ROLL_Q * v0 * v0; let ok = true;
+    va = base + k; const v0 = rollKick(d, va), k0 = ROLL_C + ROLL_Q * v0 * v0; ok = true;
     for (const q of S.players) {
       if (q.team === p.team || q.state === 'fallen') continue;
       const s = (q.x - b.x) * ux + (q.y - b.y) * uy; if (s < -8 || s > d + 20) continue;
@@ -1864,15 +1878,16 @@ function startOut(kind, ti, x, y) {
       px = bx - Math.cos(face) * (PR + 5); py = by - Math.sin(face) * (PR + 5);
     }
   }
-  const k = BB.parts && !S.pens ? bbGiver(bx, by) : null;
-  if (!k || !tk || tk.state !== 'run') { startRestart(kind, ti, x, y); return; }
+  const cine = kind === 'goalkick' && !S.demo && (cineMode === 'always' || (cineMode === 'some' && Math.random() < .35));
+  // (with the scene on, a keeper still down from a dive gets up first: the scene is never dropped for it)
+  const k = BB.parts && !S.pens ? bbGiver(bx, by, cine) : null;
+  if (!k || !tk || (tk.state !== 'run' && !cine)) { startRestart(kind, ti, x, y); return; }
   for (const p of S.players) { p.charge = null; p.buffer = null; p.autoUntil = 0; p.wind = null; p.tap = null; if (p.ka) { p.ka.plan = null; p.ka.shot = null; } if (!p.dv) p.ik = null; }
   for (const Q of S.teams) { Q.swAim = false; Q.swPick = null; }
   // the ball that went out carries on; the ball boy's spare becomes the match ball
   const W = makeDead(b, k.spare); k.spare = null; k.give = true; k.holdBall = true;
   b.owner = null; b.vx = b.vy = b.vz = 0; b.inNet = false; b.intended = null; calm(b); b.carry = { st: 'bb', by: k }; b.last = tk; b.lastTeam = ti;
   const h = bbHand(k); b.x = h[0]; b.y = h[1]; b.z = h[2]; GL.lastBall = null;
-  const cine = kind === 'goalkick' && !S.demo && (cineMode === 'always' || (cineMode === 'some' && Math.random() < .35));
   // first a moment to watch the ball that went out: into the stand, the boards or the netting
   S.restart = { kind, team: ti, taker: tk, px, py, bx, by, aim: face, face, t: 0, rt: 0, stage: 'watch', watch: W, bb: k, cine, cw: 0,
     delay: kind === 'corner' ? (S.demo ? 1.6 : rnd(2.2, 3)) : kind === 'goalkick' ? (S.demo ? .25 : rnd(.35, .6)) : S.demo ? .4 : rnd(.6, 1.1) };
@@ -1908,14 +1923,14 @@ function seqTick0(R, T, tk, dt) {
     if (b.carry && b.carry.st === 'bb') {
       k.face += angDiff(k.face, Math.atan2(tk.y - k.y, tk.x - k.x)) * Math.min(1, dt * 8);
       // he gets up as the taker comes over and throws (or rolls, for a corner) it to him
-      if (k.throwT == null && k.kneel < .2 && (far < (R.kind === 'corner' ? 300 : 230) || R.st > 6)) { k.throwT = 0; k.roll = R.kind === 'corner'; }
+      if (k.throwT == null && k.kneel < .2 && tk.state === 'run' && (far < (R.kind === 'corner' ? 300 : 230) || R.st > 6)) { k.throwT = 0; k.roll = R.kind === 'corner'; }
       if (k.throwT != null && k.throwT >= .3) {
         const h = bbHand(k), roll = R.kind === 'corner', d = hyp(tk.x - h[0], tk.y - h[1]);
         b.carry = { st: 'fly', from: h, t: 0, T: roll ? clamp(d / 300, .5, 1.6) : clamp(d / 420, .45, 1.1), roll, to: tk }; k.holdBall = false;
       }
     } else if (b.carry && b.carry.st === 'done') {
       b.carry = null; k.give = false; tk.faceTo = null;
-      if (R.kind === 'corner') { b.owner = tk; tk.holding = false; R.stage = 'pick'; R.st = 0; }
+      if (R.kind === 'corner') { b.owner = tk; tk.holding = false; tk.carryC = true; R.stage = 'pick'; R.st = 0; }
       else { b.owner = tk; tk.holding = true; tk.carryC = true; R.stage = 'walk'; R.st = 0; sfx('catch', .6); }
       k.task = null;
     }
@@ -1933,7 +1948,7 @@ function seqTick0(R, T, tk, dt) {
     // bends, puts it down on the spot, straightens up
     tk.dvx = tk.dvy = 0; tk.faceTo = R.face;
     tk.plw = R.st < .4 ? ease(R.st / .4) : Math.max(0, 1 - ease((R.st - .55) / .35));
-    if (R.st > .42 && tk.holding) { tk.holding = false; tk.carryC = false; b.owner = null; b.x = R.bx; b.y = R.by; b.z = 0; b.vx = b.vy = b.vz = 0; b.placed = true; sfx('touch', .3); }
+    if (R.st > .42 && tk.holding) { tk.holding = false; tk.carryC = false; b.owner = null; b.x = R.bx; b.y = R.by; b.vx = b.vy = b.vz = 0; b.placed = true; sfx('touch', .3); }
     if (R.st > .95) { tk.plw = 0; R.stage = 'back'; R.st = 0; const bk = R.kind === 'goalkick' ? 48 : 30; R.bkx = R.px - Math.cos(R.face) * bk; R.bky = R.py - Math.sin(R.face) * bk; }
   } else if (R.stage === 'back') {
     // a few steps back, still facing the ball, then a look up the pitch
@@ -1942,8 +1957,8 @@ function seqTick0(R, T, tk, dt) {
     if (d > 2) { const sp = Math.min(82, d * 5); tk.dvx = dx / d * sp; tk.dvy = dy / d * sp; }
     else { tk.dvx = tk.dvy = 0; if (!R.lookT) R.lookT = R.st; if (R.st - R.lookT > (R.kind === 'goalkick' ? .45 : .12)) seqReady(R); }
   }
-  // a loose ball (on the spot) stays put
-  if (b.placed && !b.owner) { b.x = R.bx; b.y = R.by; b.z = 0; b.vx = b.vy = b.vz = 0; }
+  // a loose ball (on the spot) stays put (let down the last few centimetres from his hands)
+  if (b.placed && !b.owner) { b.x = R.bx; b.y = R.by; b.z = Math.max(0, b.z - 70 * dt); b.vx = b.vy = b.vz = 0; }
 }
 function seqReady(R) { R.stage = 'ready'; R.rt = 0; R.lookT = 0; const tk = R.taker; tk.plw = 0; tk.carryC = false; if (R.kind === 'throw') { tk.holding = true; S.ball.owner = tk; } }
 // skip the goal-kick scene: everything goes straight to how it would have ended
@@ -2064,8 +2079,9 @@ const POSE = {
   sad: mk({ pit: .24, hPit: .6, aTR: .12, aAR: .1, aKR: .08, aTL: .12, aAL: .1, aKL: .08 }),
   stag: mk({ pit: -.16, hPit: .25, aTR: .3, aAR: .55, aTL: .3, aAL: .55 }),
   air: mk({ thR: .55, knR: 1, thL: .1, knL: .85, aTR: 1.2, aAR: .8, aKR: .4, aTL: 1.2, aAL: .8, aKL: .4 }),
+  // putting the ball down (or picking it up): a squat, one foot a little in front, both hands down to the ball
+  place: mk({ pit: 1, thR: 2.2, knR: 1.62, abR: .3, thL: 1.8, knL: 2.02, abL: .2, aTR: 1.18, aAR: .04, aKR: .1, aTL: 1.18, aAL: .04, aKL: .1, hPit: -.2 }),
   // kneeling up on the way back to his feet after a dive
-  place: mk({ pit: .9, thR: 1.05, knR: 1.65, abR: .16, thL: .6, knL: 1.2, abL: .16, aTR: .65, aAR: .12, aKR: .2, aTL: .65, aAL: .12, aKL: .2, hPit: .3 }),
   kneel: mk({ pit: .22, thR: .05, knR: 1.75, abR: .12, thL: .05, knL: 1.75, abL: .12, aTR: .45, aAR: .35, aKR: .6, aTL: .45, aAL: .35, aKL: .6, hPit: .1 }),
   // a lunge: one leg stretched out to the ball, the other bent behind, arms out for balance
   reach: mk({ pit: .32, thR: .85, knR: .1, abR: .22, thL: -.4, knL: 1.25, abL: .12, aTR: -.4, aAR: .75, aKR: .3, aTL: .6, aAL: .9, aKL: .4, hPit: .3 })
@@ -2281,7 +2297,7 @@ function headLayer(p, P) {
 }
 function poseOf(p) {
   const P = locoPose(p), st = p.state, prog = p.stN > 0 ? 1 - p.stT / p.stN : 1;
-  let act = 0;
+  let act = p.plw || 0;   // (bending to the ball, his feet are planted: no stride)
   readyLayer(p, P, p.gw);
   if (p.gk) spreadLayer(p, P);
   // a keeper keeps his hands up in front of him, walking, jogging or backpedalling: no arm swing
@@ -2320,14 +2336,17 @@ function rigOf(p, P, dF, dR) {
   const r2 = [r0[0] * cr - u1[0] * sr, r0[1] * cr - u1[1] * sr, -u1[2] * sr], u2 = [u1[0] * cr + r0[0] * sr, u1[1] * cr + r0[1] * sr, u1[2] * cr];
   // the hips and the chest each turn a little about the spine, opposite ways, with the stride (the head stays square)
   const twist = a => { const c = Math.cos(a), n = Math.sin(a); return { f: vN([f2[0] * c + r2[0] * n, f2[1] * c + r2[1] * n, f2[2] * c + r2[2] * n]), r: vN([r2[0] * c - f2[0] * n, r2[1] * c - f2[1] * n, r2[2] * c - f2[2] * n]) }; };
-  const Hp = twist(P.ptw || 0), Ch = twist(P.tw || 0);
-  const mkDir = (F, Rr) => { const sw = [F[0] * dF + Rr[0] * dR, F[1] * dF + Rr[1] * dR, F[2] * dF + Rr[2] * dR];
-    return (th, ab, s) => { const c = Math.cos(th), n = Math.sin(th), a = Math.sin(ab) * s; return vN([-u2[0] * c + sw[0] * n + Rr[0] * a, -u2[1] * c + sw[1] * n + Rr[1] * a, -u2[2] * c + sw[2] * n + Rr[2] * a]); }; };
+  const Hp = twist((P.ptw || 0) * dF), Ch = twist((P.tw || 0) * dF);
+  // dF, dR: which way he's moving, next to the way he's facing (dF -1 is straight backwards, dR sideways). Only the stride follows
+  // it: each limb's swing either side of the pair's middle. How the pair is held, and every knee and elbow, always go with the body, so
+  // a keeper stepping back keeps his hands in front of him and his knees bending the right way.
+  const mkDir = (F, Rr) => (th, ab, s, side = 0) => { const c = Math.cos(th), n = Math.sin(th), a = Math.sin(ab) * s + side; return vN([-u2[0] * c + F[0] * n + Rr[0] * a, -u2[1] * c + F[1] * n + Rr[1] * a, -u2[2] * c + F[2] * n + Rr[2] * a]); };
+  const thM = (P.thR + P.thL) / 2, aTM = (P.aTR + P.aTL) / 2;
   const dir = mkDir(Hp.f, Hp.r), dirA = mkDir(Ch.f, Ch.r);
   const o = [p.x, p.y, 0], legs = [], arms = [];
   for (const s of [1, -1]) {
-    const K = s > 0 ? 'R' : 'L', th = P['th' + K], ab = P['ab' + K], ts = th - P['kn' + K];
-    const hip = vA(o, Hp.r, s * FIG.hipW), knee = vA(hip, dir(th, ab, s), FIG.thigh), shin = dir(ts, ab * .5, s), ank = vA(knee, shin, FIG.shin);
+    const K = s > 0 ? 'R' : 'L', sg = P['th' + K] - thM, th = thM + sg * dF, side = Math.sin(sg) * dR, ab = P['ab' + K], ts = th - P['kn' + K];
+    const hip = vA(o, Hp.r, s * FIG.hipW), knee = vA(hip, dir(th, ab, s, side), FIG.thigh), shin = dir(ts, ab * .5, s, side), ank = vA(knee, shin, FIG.shin);
     const pf = clamp((ts - .3) / 1, 0, .85), cs = Math.cos(ts) * (1 - pf), sn = Math.sin(ts) * (1 - pf);
     const ft = vN([f2[0] * cs + u2[0] * sn + shin[0] * pf, f2[1] * cs + u2[1] * sn + shin[1] * pf, f2[2] * cs + u2[2] * sn + shin[2] * pf]);
     legs.push({ hip, knee, ank, heel: vA(ank, ft, -1.2), toe: vA(ank, ft, FIG.foot) });
@@ -2344,7 +2363,7 @@ function rigOf(p, P, dF, dR) {
   const dz = p.state === 'dive' && p.dv ? diveHips(p) : null, lift1 = dz != null ? Math.max(lift, dz) : lift + p.jz + P.bob;
   const sh0 = vA(o, u2, FIG.torso - 1), ik = p.ik && p.ik.w > .001 ? p.ik : null;
   for (const s of [1, -1]) {
-    const K = s > 0 ? 'R' : 'L', th = P['aT' + K], ab = P['aA' + K], kf = P['aK' + K];
+    const K = s > 0 ? 'R' : 'L', th = aTM + (P['aT' + K] - aTM) * dF, ab = P['aA' + K], kf = P['aK' + K];
     const sh = vA(vA(sh0, Ch.r, s * FIG.shW), u2, P['sh' + K] || 0);
     let du = dirA(th, ab, s), df = dirA(th + kf, ab * .6, s);
     // reaching for the ball: the arm points (elbow slightly bent if it can get there) at where he expects it, the two gloves side by side
@@ -3118,10 +3137,15 @@ function bbTick(dt) {
   }
 }
 // pick the ball boy to bring the ball: one holding a spare, near where it's needed
-function bbGiver(x, y) {
-  let best = null, bd = 1e9;
-  for (const k of BB.boys) { if (!k.spare || k.give || k.task) continue; const d = hyp(k.hx - x, k.hy - y); if (d < bd) { bd = d; best = k; } }
-  return best;
+// (must: there has to be one, so take a boy on his way back with a ball, or give the oldest dead ball to the nearest one free)
+function bbGiver(x, y, must) {
+  const near = ok => { let best = null, bd = 1e9; for (const k of BB.boys) { if (k.give || !ok(k)) continue; const d = hyp(k.hx - x, k.hy - y); if (d < bd) { bd = d; best = k; } } return best; };
+  let k = near(q => q.spare && !q.task);
+  if (k || !must) return k;
+  k = near(q => q.spare); if (k) { k.task = null; return k; }
+  const D = BB.dead[0]; k = D && (D.by && !D.by.give ? D.by : near(q => !q.task));
+  if (k) { BB.dead.shift(); if (D.by) D.by.task = null; k.spare = D.m; k.holdBall = true; }
+  return k || null;
 }
 function makeBall() {
   const g = new THREE.IcosahedronGeometry(BR, 2), pos = g.attributes.position, n = pos.count, col = new Float32Array(n * 3);
@@ -3295,7 +3319,7 @@ function syncPlayers() {
   const seen = new Set();
   if (MD.hairM) for (const H of MD.hairM) H.count = 0;
   for (const p of S.players) { let md = GL.models.get(p); if (!md) { md = makeModel(p); GL.models.set(p, md); } syncModel(p, md); seen.add(p); }
-  for (const [p, md] of GL.models) if (!seen.has(p)) { GL.scene.remove(md.mesh); md.st.t.dispose(); md.shirtM.dispose(); GL.models.delete(p); }
+  for (const [p, md] of GL.models) if (!seen.has(p)) { GL.scene.remove(md.mesh); md.mesh.skeleton.dispose(); md.st.t.dispose(); md.shirtM.dispose(); GL.models.delete(p); }
   if (MD.hairM) for (const H of MD.hairM) { H.instanceMatrix.needsUpdate = true; if (H.instanceColor) H.instanceColor.needsUpdate = true; }
 }
 function syncBall() {
@@ -3584,7 +3608,7 @@ function togglePause() {
   if (S.demo) return;
   if (S.paused) { S.paused = false; hideScreens(); clearEdges(); focusGame(); return; }
   if (!inMatch()) return;
-  S.paused = true; show('sPause');
+  S.paused = true; show('sPause'); $('psResume').focus();
 }
 function beginMatch(a, b, mode) { audioOn(); hideScreens(); startMatch(a, b, { mode }); S.last = { a, b, mode }; setHint(); setHud(true); ambLevel(.05); focusGame(); }
 function beginPens(a, b) { audioOn(); hideScreens(); startPens(a, b, false); S.last = { a, b, mode: 'pens' }; setHud(true); ambLevel(.05); focusGame(); }

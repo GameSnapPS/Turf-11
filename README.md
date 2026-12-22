@@ -102,4 +102,4 @@ takes the restart (rolls it, for a corner), and the first ball is fetched back w
 - Corner: the ball's rolled to the taker, who picks it up, places it in the arc, steps back and runs up to it.
 - Goal kick: the keeper catches it, walks to the six-yard box, puts it down, steps back and looks up the pitch, then kicks it off
   the ground. The camera comes down low and close on him for this ("Goal-kick scenes" in Settings: Always, Sometimes or Off).
-  Click, tap or press any key (not Esc) to skip.
+  Click, tap or press Space or Enter to skip.
