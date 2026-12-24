@@ -17,9 +17,9 @@ Back to [[Turf 11]]
 
 ## Warnings and cards (step 2)
 - First ordinary foul: a warning. The next one: a yellow. A bad one is a yellow straight away: from behind with the ball out of reach, or stopping someone who's clean through.
-- Red only from a second yellow. Keepers are never sent off, and no team goes below seven: they get a last warning instead.
+- Red only from a second yellow. Keepers are never sent off: they get a last warning instead. There's no limit on reds. A team down to six players forfeits: `forfeitTick`, 3-0 to the other side (or the score as it is, if that's worse for them), in friendlies and the cup.
 - A team that loses someone closes up: 4-4-1, then 4-3-1, 3-3-1, 3-2-1.
-- The scene (`bookStart`, `bookTick`): the ref calls him over, then a finger wag, or the card from the chest pocket. Second yellow: yellow, red, pointed off, walks off with his head down. Click or Space skips it; the card still counts.
+- The scene (`bookStart`, `bookTick`): the ref calls him over, then a finger wag, or the card from the chest pocket. Second yellow: yellow, red, pointed off, walks off with his head down. Click or Space skips it; the card still counts. He walks all the way over the line; while he's out of sight he gets on with it, but never the last 330 units.
 - Settings, "Referee scenes": Always, Cards only, Off. Card counts are next to the score.
 - The movements are in `HANDS` (times and arm angles). No cards in the match behind the menu.
 ## The replay (step 3)

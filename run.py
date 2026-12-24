@@ -33,7 +33,7 @@ AI_TEST = r'''() => {
 HUMAN_FUZZ = r'''() => {
   const JL = window.JL, S = JL.S;
   JL.beginMatch(0, 4, 'friendly'); S.matchLen = 150;
-  const codes = ['KeyW','KeyA','KeyS','KeyD','KeyM','KeyJ','KeyL','KeyI','KeyQ','KeyE','KeyP'];
+  const codes = ['KeyW','KeyA','KeyS','KeyD','KeyM','KeyJ','KeyQ','KeyE','KeyP'];
   let steps = 0, phases = {};
   while (S.phase !== 'full' && steps < 60 * 400) {
     if (steps % 10 === 0) for (const c of codes) {

@@ -25,7 +25,7 @@ async def main():
         R['space'] = await ev("() => [JL.KB().shoot, !!document.querySelector('.kb.wait')]")
         await pg.click('.kb[data-a=sprint][data-i="1"]'); await pg.keyboard.press('Backspace')
         R['cleared'] = await ev("() => JL.KB().sprint")
-        await pg.click('.kb[data-a=chip][data-i="1"]'); await pg.keyboard.press('Escape')
+        await pg.click('.kb[data-a=sprint][data-i="1"]'); await pg.keyboard.press('Escape')
         R['cancel'] = await ev("() => [!!document.querySelector('.kb.wait'), !document.getElementById('sCtl').classList.contains('hidden')]")
         await pg.keyboard.press('Escape')
         R['closed'] = await ev("() => [document.getElementById('sCtl').classList.contains('hidden'), !document.getElementById('sTitle').classList.contains('hidden')]")

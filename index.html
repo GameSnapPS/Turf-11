@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Turf Sevens 3D</title>
 <meta name="claude:search" content="Turf Sevens 3D is an eleven-a-side football game in 3D for the browser on a full-size pitch, seen from a high camera behind the touchline. Realistic pace and ball physics, assisted passing with a marker on the team-mate you will pass to, fast, flat shots with curled finesse and double-tap power shots, goalkeepers who react after the strike, dive with real reach and save with their whole body, and computer opponents that keep their shape and press harder on higher difficulties. Play friendlies, an eight-team knockout cup or penalty shootouts with the keyboard, with soft-shaded mannequin-style players, kits with patterns and numbers, goal nets, stands and a minimap.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,6 +16,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible{outline:3px solid var(--ink-dark);outline-offset:3px}
 #gl,#game{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
 #gl{pointer-events:none}
+body{touch-action:manipulation;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+#game{touch-action:none}
 .hidden{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -48,6 +50,7 @@ button:focus-visible{outline:3px solid var(--ink-dark);outline-offset:3px}
 #wipe{position:fixed;top:-5%;bottom:-5%;left:-30%;width:160%;background:var(--ink-dark);border-left:28px solid var(--ochre-gold);border-right:28px solid var(--ochre-gold);transform:translateX(-120%) skewX(-12deg);pointer-events:none;z-index:4;visibility:hidden}
 #wipe.go{animation:wipe .5s linear}
 @keyframes wipe{0%{visibility:visible;transform:translateX(-120%) skewX(-12deg)}42%,58%{transform:translateX(0) skewX(-12deg)}100%{visibility:visible;transform:translateX(120%) skewX(-12deg)}}
+#skipHint.low{top:154px}
 #skipHint{position:fixed;top:118px;left:50%;transform:translateX(-50%);background:var(--paper-cream);color:var(--ink-dark);border:2px solid var(--ink-dark);border-radius:8px;padding:4px 10px;font-weight:800;font-size:13px;pointer-events:none;z-index:5;box-shadow:2px 2px 0 var(--ink-dark)}
 #banner{position:fixed;left:0;right:0;top:32%;text-align:center;font-family:'Lilita One',Nunito,sans-serif;font-size:clamp(56px,11vw,140px);line-height:1;color:var(--ochre-gold);-webkit-text-stroke:6px var(--ink-dark);paint-order:stroke fill;text-shadow:4px 4px 0 var(--ink-dark);pointer-events:none;opacity:0;z-index:11}
 #banner small{display:block;margin-top:12px;font-size:.26em;-webkit-text-stroke:4px var(--ink-dark);color:var(--paper-cream);text-shadow:3px 3px 0 var(--ink-dark)}
@@ -76,6 +79,44 @@ kbd{display:inline-block;min-width:22px;padding:0 5px;margin:0 4px 0 0;border-ra
 <div id="skipHint" class="hidden">Click or press Space to skip</div>
 <div id="banner"></div>
 <div id="hint" class="hidden"></div>
+<div id="touch" class="hidden">
+  <div id="tStick" aria-hidden="true"><div id="tBase" class="hidden"><div id="tKnob"></div></div></div>
+  <div id="tBtns"><button data-a="shoot" style="right:0;bottom:.95em"><span id="tShoot">Shoot</span></button><button data-a="pass" style="right:.92em;bottom:0"><span>Pass</span></button><button data-a="sprint" style="right:2.1em;bottom:.3em"><span>Sprint</span></button></div>
+</div>
+<style>
+#tStick{position:fixed;left:0;bottom:0;width:42%;top:24%;z-index:3;touch-action:none}
+#tBase{position:fixed;width:112px;height:112px;margin:-56px 0 0 -56px;border:3px solid var(--ink-dark);border-radius:50%;pointer-events:none}
+#tBase::before{content:'';position:absolute;inset:0;border-radius:50%;background:var(--paper-cream);opacity:.35}
+#tKnob{position:absolute;left:25px;top:25px;width:56px;height:56px;border-radius:50%;background:var(--paper-cream);border:3px solid var(--ink-dark)}
+#tBtns{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));font-size:74px;z-index:5;touch-action:none}
+#tBtns button{position:absolute;width:1em;height:1em;padding:0;border:3px solid var(--ink-dark);border-radius:50%;background:var(--paper-cream);color:var(--ink-dark);font-weight:900;opacity:.9;touch-action:none;box-shadow:2px 2px 0 var(--ink-dark)}
+#tBtns button{font-size:74px;line-height:0}
+#tBtns span{display:block;font-size:16px;line-height:1;pointer-events:none}
+#tBtns [data-a=shoot]{background:var(--ochre-gold)}
+#tBtns [data-a=sprint]{background:var(--kit-cobalt);color:var(--paper-cream)}
+#tBtns button.dn{background:var(--slate-mist);color:var(--ink-dark);box-shadow:none}
+.tonly{display:none!important}
+.touch .tonly{display:block!important}
+.touch .tonly.hidden,.touch .konly{display:none!important}
+.touch .scr{touch-action:pan-y}
+.touch #hint:empty{display:none}
+.touch #tr{right:max(10px,env(safe-area-inset-right))}
+.touch #hint{left:max(12px,env(safe-area-inset-left))}
+.touch #hint.rt{left:auto;right:max(12px,env(safe-area-inset-right))}
+@media (max-width:620px){
+ #hud{left:8px;transform:none;padding:4px 8px;gap:6px}#hud .tm{font-size:14px;gap:5px}#hsc{font-size:21px;min-width:52px}#hclk{font-size:13px;min-width:44px;padding-left:6px}
+ #tr{right:8px;gap:7px}.ib{width:40px;height:40px}#rpTag{top:64px;left:8px}#pdots{top:62px}
+}
+@media (max-height:500px){
+ #hud{top:6px;padding:3px 12px}#hsc{font-size:22px}#tr{top:6px}#rpTag{top:6px;font-size:17px}
+ #skipHint{top:54px}#skipHint.low{top:112px}#toast{top:86px}#pdots{top:52px;padding:4px 8px}#hint.tp{top:52px}#hint{line-height:1.5}.touch #hint{max-width:225px}
+ #banner{font-size:clamp(44px,17vh,90px)}
+ .scr{padding:8px max(10px,env(safe-area-inset-left))}.card{padding:12px 18px}
+ .logo{font-size:40px;margin:0}.tag{font-size:14px;margin:4px 0 10px}.btn{padding:7px 12px;font-size:16px}.set{margin-top:12px;gap:8px}.sb button{min-height:40px}.row{margin-top:10px}.note{margin-top:8px}
+ #sTitle .set{max-width:none;grid-template-columns:1fr 1fr}#sTitle .seg{grid-template-columns:1fr;gap:3px}
+ h2{font-size:26px}.sub{margin-bottom:8px}.grid{max-height:52vh}.foot{margin-top:10px}#rsScore{font-size:40px}
+}
+</style>
 
 <style>
 .scr{position:fixed;inset:0;display:flex;padding:20px 16px;overflow:auto;z-index:10}
@@ -122,8 +163,8 @@ h2{font-family:'Lilita One',Nunito,sans-serif;font-weight:400;font-size:36px;lin
    <div class="seg" id="segLen"><span class="sl">Match length</span><div class="sb"><button data-v="240">4 min</button><button data-v="360" class="on">6 min</button><button data-v="600">10 min</button></div></div>
    <div class="seg" id="segDiff"><span class="sl">Difficulty</span><div class="sb"><button data-v="easy">Easy</button><button data-v="normal" class="on">Normal</button><button data-v="hard">Hard</button></div></div>
   </div>
-  <div class="row"><button class="btn alt sm" id="bCtl">Settings</button></div>
-  <div class="note">Needs a keyboard, so it's best on a computer</div>
+  <div class="row"><button class="btn alt sm" id="bCtl">Settings</button><button class="btn alt sm tonly fsb">Full screen</button></div>
+  <div class="note konly">Plays with a keyboard, or by touch on a phone or tablet</div><div class="note tonly">Turn your phone sideways for the best view</div>
  </div>
 </div>
 
@@ -204,14 +245,15 @@ h2{font-family:'Lilita One',Nunito,sans-serif;font-weight:400;font-size:36px;lin
  <div class="card" style="max-width:560px">
   <h2>Settings</h2>
   <div class="set" style="margin-top:16px">
-   <div class="seg"><span class="sl">Controls</span><button class="btn alt sm" id="setCtl" style="justify-self:start">Change keys</button></div>
+   <div class="seg konly"><span class="sl">Controls</span><button class="btn alt sm" id="setCtl" style="justify-self:start">Change keys</button></div>
    <div class="seg" id="segCine"><span class="sl">Goal-kick scenes</span><div class="sb"><button data-v="always">Always</button><button data-v="some">Sometimes</button><button data-v="off">Off</button></div></div>
    <div class="seg" id="segBook"><span class="sl">Referee scenes</span><div class="sb"><button data-v="always">Always</button><button data-v="cards">Cards only</button><button data-v="off">Off</button></div></div>
+   <div class="seg" id="segGoal"><span class="sl">After a goal</span><div class="sb"><button data-v="full">Celebration + replay</button><button data-v="replay">Replay</button><button data-v="off">Off</button></div></div>
    <div class="seg" id="segRep"><span class="sl">Foul replays</span><div class="sb"><button data-v="always">Always</button><button data-v="cards">Cards only</button><button data-v="off">Off</button></div></div>
    <div class="seg" id="segCam"><span class="sl">Camera</span><div class="sb"><button data-v="broadcast">Broadcast</button><button data-v="tele">Tele</button><button data-v="close">Close</button><button data-v="wide">Wide</button></div></div>
   </div>
   <p id="camDesc" class="sub" style="margin:14px 0 4px;min-height:2.6em"></p>
-  <p class="note" style="text-align:left">Saved on this computer. You can change the camera from the pause menu during a match.</p>
+  <p class="note" style="text-align:left">Saved on this device. You can change the camera from the pause menu during a match.</p>
   <div class="foot" style="justify-content:flex-end"><button class="btn sm" id="setDone">Done</button></div>
  </div>
 </div>
@@ -223,6 +265,7 @@ h2{font-family:'Lilita One',Nunito,sans-serif;font-weight:400;font-size:36px;lin
    <button class="btn" id="psResume">Resume</button>
    <button class="btn alt" id="psRestart">Restart</button>
    <button class="btn alt" id="psCtl">Settings</button>
+   <button class="btn alt tonly fsb">Full screen</button>
    <button class="btn alt" id="psQuit">Quit to menu</button>
   </div>
  </div>
