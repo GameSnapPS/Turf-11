@@ -6,12 +6,23 @@
 - The ball goes exactly where the target was. No hidden luck.
 - A quick tap in the middle is a chip down the centre.
 - Finishing (`fin`) slows the target, composure (`cmp`) steadies it, power (`pow`) makes the shot faster. Later kicks and a deciding kick are harder.
-- On Easy the keeper leans the way he means to go. On Normal and Hard his movement is random and means nothing.
+- On Easy the keeper leans or points the way he means to go. On Normal and Hard his movement is random and means nothing.
 - He remembers where you've put the others in this game (`penMem`, the latest counts most) and goes there more often. Sometimes he reads your run-up too.
 - There's a time limit (6 / 4 / 3.5 s), shown as a ring round the target. When it runs out he shoots along the ground wherever the target is.
 - Big kicks (`penCrit`: it can decide the shootout, or it's late in a close match): the target speeds up, slows down and sometimes turns back early. Heartbeat, a dark ring that closes in with each beat (`drawPressure`), and a line saying what's at stake. In goal you get the heartbeat and the ring.
 - All the numbers are in `PEN` in `game.js`.
 
+## Shooting in first person (an option, built)
+- Settings, **Penalties: your view**: Behind (the default) or First person. Remembered on the device (`jl-peneye`). Only your own kicks change; the other side's kicks and your goalkeeping stay the same.
+- It's only a view. The target, the button, the run-up, the keeper and the ball are the same code, and it has dice of its own (`eyD`), so it can't change what anyone does. Checked with the same kick through both views: the ball, the keeper and the result match exactly.
+- One kick: he puts the ball down and gives it a turn, walks backwards to his mark (`eySetup`; a click skips it), looks up, you aim. The goal's the same size on screen as from behind (`EYH`). He looks down at the ball as he strikes it, then his eyes follow it.
+- `eyCam` puts the camera at his head, `eyWant` says what he's looking at in each part. His head, body and own arms aren't drawn (`core`, `uEye` in the player material); the shadow still has them.
+- The arms and bare hands are a Blender model (`hands.py` makes `hands.js`), coloured from the player's skin and kit. It's only fetched when the view's switched on. `EYHD` has how the hands are held, `syncHands` puts them there.
+- Reactions (`EYR`), after every shootout kick except the last, never the same one twice running, click to skip:
+  - Scored: `fists`, `wings` (arms out, running to the fans), `sky`, `team` (turns round and they pile in). A chip: `shrug`, `hush`. A big one: `lights` (on his knees, arms up), `team`.
+  - Saved: `knees`, `bent` (hands on knees), `thump` (hits the grass). Post or bar: `frame` (hands on head). Over or wide: `peek` (through his fingers). A big one missed: `flat` (on his back), `walk` (the long walk back).
+- In a match: a goal gets a short double fist pump, then the usual celebration. A save or a miss goes straight back to the normal camera, because the ball's live.
+- Reduced motion on the device: no breathing, no shake, less bobbing, and he doesn't look down as far.
 ## How often it goes in (scripted shootouts, with human-sized mistakes)
 | | Easy | Normal | Hard |
 |---|---|---|---|
@@ -46,6 +57,14 @@ Before, he scored 77% on Normal.
 - The half can't end while the kick is in the air. A late kick in a close match counts as a deciding one.
 - Not done: the taker may touch it twice after hitting the post (real rules don't allow that).
 
+## The keeper on his line (when you shoot)
+- He's never still: bouncing, quick feet, rocking, side shuffles, shaking his arms loose, leaning, pointing (`LNM` in `game.js` says how often each comes up). A new one about every 2.3 s, never the same twice running, except that he may stay over on his side pointing.
+- The trick (`point`): he shuffles to one side and points at the open one. About 0.7 s before you hit it he slips back, so he's in the middle by the kick.
+- As you run up: lower, quick feet. If you stop or hop he twitches the wrong way. Just before the kick he does a small hop, a fake step, or goes a touch early (`L.end`).
+- Which way he dives is still settled in `penPick`, and all this uses its own dice (`wR`). Goals scored by the same test player, 600 kicks each, before and after: Easy 80 / 79%, Normal 71 / 71%, Hard 60 / 58%.
+- `lnTick` decides and moves him, `lnLayer` draws it, `lnFade` ends it at the kick. His sideways steps are tied to the ground he covers (`LSTEP`), so his feet don't slide.
+- [x] Step 2: eight kinds of dive, a real push-off, landings and getting up, in matches too (see [[Animations]])
+- [ ] Step 3: mind games ("come at me", arms wide, slapping gloves, wobbly legs, staring) and a personality for each keeper
 ## The run-up (all penalties)
 - 18 of them, in `RU` in `game.js`: straight (`calm`, `long`, `two`), angled (`classic`, `wide`, `curved`), stutter (`stutter`, `patter`, `sss`), hop (`skip`, `hop`), slow (`burst`, `tiptoe`), quick feet and long strides (`tipgo`, `gotip`, `mixed`), attitude (`eyes`, `stare`).
 - Each one is a list of real steps: how long, how quick, and what kind. The starting spot is worked out backwards from the ball, and the last step is always the standing foot beside it. To add one, add a line.

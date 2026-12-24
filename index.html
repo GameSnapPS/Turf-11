@@ -139,7 +139,7 @@ kbd{display:inline-block;min-width:22px;padding:0 5px;margin:0 4px 0 0;border-ra
 .sb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:3px solid var(--ink-dark);border-radius:12px;overflow:hidden;box-shadow:3px 3px 0 var(--ink-dark);background:var(--paper-cream)}
 .sb button{border:0;border-left:3px solid var(--ink-dark);background:var(--paper-cream);min-height:46px;padding:6px 8px;font-weight:900;font-size:16px;border-radius:0}
 .sb button:first-child{border-left:0}
-#segCam .sb{grid-template-columns:repeat(4,minmax(0,1fr))}
+#segCam .sb{grid-template-columns:repeat(4,minmax(0,1fr))}#segEye .sb{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media (max-width:460px){#segCam .sb button{font-size:14px;padding:6px 2px}}
 .sb button:hover{background:var(--slate-mist)}
 .sb button.on{background:var(--ochre-gold)}
@@ -250,6 +250,7 @@ h2{font-family:'Lilita One',Nunito,sans-serif;font-weight:400;font-size:36px;lin
    <div class="seg" id="segBook"><span class="sl">Referee scenes</span><div class="sb"><button data-v="always">Always</button><button data-v="cards">Cards only</button><button data-v="off">Off</button></div></div>
    <div class="seg" id="segGoal"><span class="sl">After a goal</span><div class="sb"><button data-v="full">Celebration + replay</button><button data-v="replay">Replay</button><button data-v="off">Off</button></div></div>
    <div class="seg" id="segRep"><span class="sl">Foul replays</span><div class="sb"><button data-v="always">Always</button><button data-v="cards">Cards only</button><button data-v="off">Off</button></div></div>
+   <div class="seg" id="segEye"><span class="sl">Penalties: your view</span><div class="sb"><button data-v="behind">Behind</button><button data-v="first">First person</button></div></div>
    <div class="seg" id="segCam"><span class="sl">Camera</span><div class="sb"><button data-v="broadcast">Broadcast</button><button data-v="tele">Tele</button><button data-v="close">Close</button><button data-v="wide">Wide</button></div></div>
   </div>
   <p id="camDesc" class="sub" style="margin:14px 0 4px;min-height:2.6em"></p>

@@ -11,5 +11,5 @@ Back to [[Turf 11]]
   - Finding a gap: everyone else shifts a few steps to where a pass can reach them.
   - They keep their attacking shape while a pass is on its way, and the other side keeps its defending shape.
   - Still to come: see [[To-do and ideas]].
-- Keepers have their own dives and saves.
+- Keepers have their own dives and saves (the eight dives are in [[Animations]]).
 - How they look: [[Player model]]. How they move: [[Animations]]. The ball: [[Ball and physics]].

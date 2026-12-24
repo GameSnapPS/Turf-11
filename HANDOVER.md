@@ -13,8 +13,9 @@ An 11-a-side 3D football game in one web page (Three.js), modelled on Super Liqu
 - `model.js`'s build tools (beside it): `sdf.py` → `blend.py` (needs `bpy`) → `export.py` → `tidy.py` (Blender; always last) rebuild `model.js` from `rest.json`.
   Work files go to `build/model/` (or the folder in `TURF_BUILD`).
 - `gloves.js`: the gloves and arms you see when you're in goal. Don't edit by hand: `gloves.py` rebuilds it (`blender --background --factory-startup --python gloves.py`, Blender 5.2; Work file: `build/gloves/gloves.blend`).
+- `hands.js`: the bare hands and arms for first-person penalties, fetched only when that view's on. Don't edit by hand: `hands.py` rebuilds it the same way (work file: `build/hands/hands.blend`).
 - `build.py`: inlines everything into one `build/index.html` for publishing as a single page.
-- `check3d.sh`: a syntax check of `game.js`, `players.js`, `model.js` and `gloves.js` (`node --check`); exits non-zero on an error.
+- `check3d.sh`: a syntax check of `game.js`, `players.js`, `model.js`, `gloves.js` and `hands.js` (`node --check`); exits non-zero on an error.
 - Playwright test scripts, all in the top folder (pictures go to `shots/`):
   - `smoke.py`: crash test; exits 1 on a page error or a NaN ball, so it can gate a commit.
   - `pens.py`: penalties. `controls.py`: controls. `klab.py`: keeper save grid. `camtest.py`: cameras.
