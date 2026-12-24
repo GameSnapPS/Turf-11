@@ -13,8 +13,13 @@ Back to [[Turf 11]]. Add your own anywhere, as `- [ ] idea`.
 - [ ] Referee and fouls ([[Referee and fouls]])
   - [x] Ref on the pitch, slide fouls, falls and reactions, a plain free kick
   - [x] Ref scenes: warning, yellow, second yellow then red
-  - [ ] Slow-motion replay of the foul (tap to skip)
-  - [ ] Proper free kicks (wall, shooting) and penalties, with their own animations
+  - [x] Slow-motion replay of the foul (tap to skip)
+  - [x] Penalties: shooting (see [[Penalties]])
+  - [x] Penalties: fouls in the box
+  - [x] Penalties: saving in first person
+  - [ ] Saving extras: slow motion on fingertip saves, sounds, a proper dive stretch
+  - [ ] Keeper Challenge on the menu: 10 levels to unlock
+  - [ ] Proper free kicks (wall, shooting), with their own animations
 
 ## Ideas
 - [ ] Beards

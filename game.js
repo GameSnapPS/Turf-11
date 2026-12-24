@@ -93,6 +93,7 @@ const TEAMS = (() => {
     { c: 'JPN', n: 'Japan',       r: 3, h: [blue, blue, blue, cream, 0],    a: [cream, blue, cream, red, 0],    gk: gold },
     { c: 'NGA', n: 'Nigeria',     r: 3, h: [cream, green, cream, green, 4], a: [gold, green, gold, green, 0],   gk: red },
     { c: 'MAR', n: 'Morocco',     r: 4, h: [red, green, red, green, 5],     a: [cream, red, cream, green, 0],   gk: slate }
+    // only for testing fouls: they hunt the player, not the ball, and only ever slide. Never drawn at random, in the cup or behind the menu
   ];
 })();
 // Formations: eleven spots each, keeper first. A new one only needs adding here: everything else goes by a spot's line and position, never
@@ -188,7 +189,7 @@ function keyName(c) { if (!c) return '–'; if (KEYNAMES[c]) return KEYNAMES[c];
 const down = a => KB[a].some(c => c && keys[c]);
 const hit = a => KB[a].some(c => c && pressed[c]);
 function inputVec() { let x = (down('right') ? 1 : 0) - (down('left') ? 1 : 0), y = (down('down') ? 1 : 0) - (down('up') ? 1 : 0); if (x && y) { x *= .7071; y *= .7071; } return { x, y }; }
-function clearEdges() { for (const k in pressed) delete pressed[k]; for (const k in released) delete released[k]; }
+function clearEdges() { PTR.hit = false; for (const k in pressed) delete pressed[k]; for (const k in released) delete released[k]; }
 const inMatch = () => !S.demo && ['kickoff', 'play', 'restart', 'goal', 'half', 'ft', 'pens'].includes(S.phase);
 addEventListener('keydown', e => {
   if (capture) { e.preventDefault(); captureKey(e); return; }
@@ -205,6 +206,9 @@ addEventListener('keydown', e => {
 const SKIP_KEYS = ['Space', 'Enter', 'NumpadEnter'];
 const cineShown = () => !!(S.restart && S.restart.cine && S.phase === 'restart' && (cam.cw || 0) > .05 && S.restart.stage !== 'ready');
 addEventListener('pointerdown', e => { if (!S.paused && (cineShown() || freeOn()) && !(e.target.closest && e.target.closest('button, .scr, a, input'))) { if (!(cineShown() && seqSkip())) freeSkip(); } });
+addEventListener('pointerdown', e => { if (penMine() && !S.paused && !(e.target.closest && e.target.closest('button, .scr, a, input'))) PTR.hit = PTR.down = true; });
+for (const k of ['pointermove', 'pointerdown']) addEventListener(k, e => { PTR.x = e.clientX; PTR.y = e.clientY; PTR.mv = true; });
+for (const k of ['pointerup', 'pointercancel', 'blur']) addEventListener(k, () => { PTR.down = false; });
 addEventListener('keyup', e => { keys[e.code] = false; released[e.code] = true; });
 addEventListener('blur', () => { for (const k in keys) { if (keys[k]) released[k] = true; keys[k] = false; } });
 
@@ -220,10 +224,11 @@ function audioOn() {
     const d = NB.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     const s = AC.createBufferSource(); s.buffer = NB; s.loop = true;
     const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 650; f.Q.value = .5;
-    AMB = AC.createGain(); AMB.gain.value = 0; s.connect(f); f.connect(AMB); AMB.connect(MG); s.start();
+    AMB = AC.createGain(); AMB.gain.value = 0; s.connect(f); f.connect(AMB); AMB.connect(MG); s.start(); crowdWire();
   } catch (e) { AC = null; }
 }
-function ambLevel(v) { if (AMB && AC) AMB.gain.setTargetAtTime(muted ? 0 : v, AC.currentTime, .5); }
+let ambV = 0;
+function ambLevel(v) { ambV = v; if (AMB && AC) AMB.gain.setTargetAtTime(muted || CRW.on ? 0 : v, AC.currentTime, .5); }   // (at a penalty the crowd below takes over)
 function envG(t, a, peak, d) { const g = AC.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d); g.connect(MG); return g; }
 function tone(type, f0, f1, d, v) { const t = AC.currentTime, o = AC.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + d); o.connect(envG(t, .005, v, d)); o.start(t); o.stop(t + d + .05); }
 function hiss(d, v, freq, q) { const t = AC.currentTime, s = AC.createBufferSource(); s.buffer = NB; const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; s.connect(f); f.connect(envG(t, .02, v, d)); s.start(t, Math.random()); s.stop(t + d + .1); }
@@ -257,9 +262,110 @@ function sfx(n, v = 1) {
       case 'fall': tone('sine', 120, 55, .14, .5 * v); hiss(.09, .22 * v, 500, .8); break;
       case 'whistle': wobbleTone(2650, 34, 90, .32 * v, .12, 'square'); break;
       case 'goal': hiss(2.6, .5, 900, .6); hiss(2.2, .22, 2400, .8); break;
+      case 'tick': tone('sine', 520, 380, .05, .18 * v); break;
+      case 'heart': tone('sine', 62, 38, .13, .75 * v); setTimeout(() => { try { tone('sine', 52, 34, .15, .5 * v); } catch (e) {} }, 170); break;
       case 'ooh': hiss(1.2, .3, 480, .7); break;
+      case 'smack': tone('sine', 130, 36, .22, .95 * v); tone('triangle', 420, 120, .05, .35 * v); hiss(.045, .55 * v, 1900, .7); hiss(.16, .2 * v, 420, .8); break;
+      case 'boom': tone('sine', 105, 30, .32, .9 * v); tone('sine', 185, 50, .14, .75 * v); hiss(.06, .35 * v, 1500, .8); break;
+      case 'step': tone('sine', 95, 48, .06, .32 * v); hiss(.035, .1 * v, 1300, .8); break;
     }
   } catch (e) {}
+}
+// ----- the crowd at a penalty -----
+// Hundreds of made-up voices (a buzz, vowels, a rise or a fall), clapping, whistles and the echo of the ground, mixed once in the background when the
+// sound first comes on. bed: the noise they make all the time, turned up and down by crowdMood. The rest are played on top: roar, groan, gasp.
+const CRW = { bus: null, bed: null, lp: null, one: null, clips: null, lv: -1, f: 0, on: false };
+const VOWEL = { ah: [[760, 7, 1], [1180, 8, .7], [2600, 9, .3]], oh: [[480, 6, 1], [860, 8, .6], [2500, 9, .12]], eh: [[580, 7, 1], [1750, 9, .55], [2550, 9, .3]] };
+async function crowdClip(dur, build) {
+  const R = 24000, C = new OfflineAudioContext(2, Math.ceil(dur * R), R), out = C.createGain(), wet = C.createGain(), cv = C.createConvolver(), ir = C.createBuffer(2, R * 1.7, R), nb = C.createBuffer(1, R * 2, R);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < d.length; i++) { const t = i / R; d[i] = (Math.random() * 2 - 1) * Math.exp(-t * 3.4) * Math.min(1, t / .03); } }
+  { const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  cv.buffer = ir; wet.gain.value = .55; out.connect(C.destination); out.connect(cv); cv.connect(wet); wet.connect(C.destination);
+  // a block of the stand: everyone in it goes through the same few mouths
+  const block = (v, pan) => { const i = C.createGain(), p = C.createStereoPanner(), s = rnd(.9, 1.16); p.pan.value = pan; for (const [f, q, a] of VOWEL[v]) { const b = C.createBiquadFilter(), g = C.createGain(); b.type = 'bandpass'; b.frequency.value = f * s; b.Q.value = q * .55; g.gain.value = a; i.connect(b); b.connect(g); g.connect(p); } p.connect(out); return i; };
+  const blocks = (vs, n) => Array.from({ length: n }, (_, i) => block(vs[i % vs.length], -.9 + 1.8 * i / (n - 1)));
+  // one voice: from t for d seconds, its pitch following the shape in bend
+  const voice = (to, t, d, v, bend, f = Math.random() < .28 ? rnd(230, 400) : rnd(105, 215)) => {
+    if (t + d > dur) d = dur - t; if (d < .05) return; const o = C.createOscillator(), g = C.createGain(), n = 12, P = new Float32Array(n), G = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const u = i / (n - 1), k = u * (bend.length - 1), a = Math.floor(k); P[i] = f * lerp(bend[a], bend[Math.min(a + 1, bend.length - 1)], k - a) * rnd(.975, 1.025); G[i] = v * Math.min(1, u * d / .1) * Math.min(1, (1 - u) / .4) * rnd(.75, 1); }
+    G[0] = G[n - 1] = 0; o.type = 'sawtooth'; o.frequency.setValueCurveAtTime(P, t, d); g.gain.setValueCurveAtTime(G, t, d); o.connect(g); g.connect(to); o.start(t); o.stop(t + d);
+  };
+  // breath and distance: noise, louder and quieter as in pts [time, level]
+  const air = (f, q, pts) => { const s = C.createBufferSource(), b = C.createBiquadFilter(), g = C.createGain(); s.buffer = nb; s.loop = true; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; g.gain.setValueAtTime(pts[0][1], 0); for (const [t, v] of pts.slice(1)) g.gain.linearRampToValueAtTime(v, t); s.connect(b); b.connect(g); g.connect(out); s.start(0, Math.random()); return b; };
+  const claps = (n, when, v) => { const B = C.createBuffer(2, Math.ceil(dur * R), R), L = B.getChannelData(0), Q = B.getChannelData(1); for (let i = 0; i < n; i++) { const a = Math.floor(when() * R), p = Math.random(), k = v * rnd(.3, 1), dc = rnd(60, 130); let y = 0; for (let j = 0; j < 420 && a + j < L.length; j++) { y = y * .45 + (Math.random() * 2 - 1) * .55; const x = y * k * Math.exp(-j / dc); L[a + j] += x * (1 - p); Q[a + j] += x * p; } } const s = C.createBufferSource(); s.buffer = B; s.connect(out); s.start(0); };
+  const whistle = (t, v) => { const o = C.createOscillator(), g = C.createGain(), p = C.createStereoPanner(), f = rnd(1900, 2900), d = rnd(.25, .7); p.pan.value = rnd(-.9, .9); o.frequency.setValueAtTime(f * .8, t); o.frequency.linearRampToValueAtTime(f, t + d * .3); o.frequency.linearRampToValueAtTime(f * rnd(.8, 1.1), t + d); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .04); g.gain.linearRampToValueAtTime(0, t + d); o.connect(g); g.connect(p); p.connect(out); o.start(t); o.stop(t + d); };
+  build({ blocks, voice, air, claps, whistle });
+  const B = await C.startRendering(); let m = 0; for (let c = 0; c < 2; c++) { const d = B.getChannelData(c); for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i])); }
+  for (let c = 0; c < 2; c++) { const d = B.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= .9 / (m || 1); }
+  return B;
+}
+// (the mixing's done while the menu's up; crowdWire plugs it in once there's sound to plug it into)
+async function crowdMake() {
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const bed = await crowdClip(9, k => {     // talking, shouting out, a whistle here and there
+    const b = k.blocks(['oh', 'eh', 'ah'], 9);
+    for (let i = 0; i < 430; i++) k.voice(pick(b), rnd(0, 8.7), rnd(.12, .45), rnd(.05, .16), [rnd(.9, 1.1), rnd(.95, 1.25), rnd(.8, 1)]);
+    for (let i = 0; i < 26; i++) k.voice(pick(b), rnd(0, 8), rnd(.5, 1), rnd(.16, .3), [1.1, 1.5, 1.2]);
+    k.air(520, .5, [[0, .16], [9, .16]]); k.air(1300, .6, [[0, .05], [9, .05]]); k.claps(130, () => rnd(0, 8.9), .12); for (let i = 0; i < 5; i++) k.whistle(rnd(.3, 8), .035);
+  });
+  { const n = bed.sampleRate, L = bed.length - n; for (let c = 0; c < 2; c++) { const d = bed.getChannelData(c); for (let i = 0; i < n; i++) { const u = i / n; d[i] = d[i] * Math.sqrt(u) + d[L + i] * Math.sqrt(1 - u); } } CRW.loop = L / n; }   // (its end melts into its start, so it goes round without a join)
+  // the whole ground at once: everybody's up within a third of a second, then it rolls on
+  const roar = await crowdClip(7, k => {
+    const b = k.blocks(['ah', 'eh', 'ah', 'oh'], 12);
+    for (let i = 0; i < 190; i++) k.voice(pick(b), Math.pow(Math.random(), 2.4) * .32, rnd(1.1, 3), rnd(.2, .4), [rnd(.8, .95), 1.45, 1.55, 1.4, 1.1]);
+    for (let i = 0; i < 230; i++) { const t = .7 + Math.pow(Math.random(), 1.4) * 5; k.voice(pick(b), t, rnd(.4, 1.3), rnd(.12, .26) * (1 - t / 8.5), [1.1, 1.6, 1.45, 1.1]); }
+    k.air(700, .5, [[0, 0], [.05, .8], [.2, 1.1], [2, .75], [4, .4], [7, 0]]); k.air(1700, .6, [[0, 0], [.06, .2], [.25, .26], [2, .16], [4.5, .06], [7, 0]]); k.air(150, .5, [[0, 0], [.08, 1.5], [1.5, 1], [4, .3], [7, 0]]);
+    k.claps(1900, () => .5 + Math.pow(Math.random(), .9) * 6, .17); for (let i = 0; i < 12; i++) k.whistle(rnd(.6, 5.5), .05);
+  });
+  const groan = await crowdClip(3.6, k => {
+    const b = k.blocks(['oh', 'oh', 'ah'], 9);
+    for (let i = 0; i < 170; i++) k.voice(pick(b), Math.random() * .28, rnd(.9, 2.2), rnd(.12, .28), [1.15, 1.2, 1, .82, .7]);
+    k.air(480, .6, [[0, 0], [.2, .5], [.9, .3], [3.4, 0]]); for (let i = 0; i < 30; i++) k.voice(pick(b), rnd(1.4, 2.6), rnd(.3, .7), rnd(.05, .12), [1, 1.2, .9]);
+  });
+  const gasp = await crowdClip(1.3, k => {    // everyone breathes in
+    const f = k.air(1000, .9, [[0, 0], [.28, .8], [.4, .1], [1.2, 0]]); f.frequency.setValueAtTime(600, 0); f.frequency.linearRampToValueAtTime(1700, .32);
+    const b = k.blocks(['oh', 'ah'], 7); for (let i = 0; i < 45; i++) k.voice(pick(b), rnd(.02, .2), rnd(.15, .4), rnd(.03, .08), [1, 1.35, 1.3]);
+  });
+  CRW.made = { bed, roar, groan, gasp }; crowdWire();
+}
+function crowdWire() {
+  if (!CRW.made || !AC || CRW.clips) return; const { bed, roar, groan, gasp } = CRW.made;
+  const t = AC.currentTime, comp = AC.createDynamicsCompressor(), s = AC.createBufferSource(); CRW.bus = AC.createGain(); CRW.bus.gain.value = muted ? 0 : 1; comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = .004; comp.release.value = .2;
+  CRW.bus.connect(comp); comp.connect(MG); CRW.one = AC.createGain(); CRW.one.connect(CRW.bus);
+  CRW.bed = AC.createGain(); CRW.bed.gain.value = 0; CRW.lp = AC.createBiquadFilter(); CRW.lp.type = 'lowpass'; CRW.lp.frequency.value = 5000; s.buffer = bed; s.loop = true; s.loopEnd = CRW.loop; s.connect(CRW.lp); CRW.lp.connect(CRW.bed); CRW.bed.connect(CRW.bus); s.start(t);
+  CRW.clips = { roar, groan, gasp };
+}
+// one of them, v loud, after a moment; f: muffled, as if from the far end
+function crowdPlay(n, v, wait = 0, f = 12000, rate = rnd(.96, 1.04)) {
+  if (!CRW.clips || !AC || muted || S.demo) return false;
+  const t = AC.currentTime + wait, s = AC.createBufferSource(), lp = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = CRW.clips[n]; s.playbackRate.value = rate; lp.type = 'lowpass'; lp.frequency.value = f; g.gain.value = v;
+  s.connect(lp); lp.connect(g); g.connect(CRW.one); s.start(t); return true;
+}
+// how it ended. good: for you   v: how much it mattered
+function penNoise(good, v = 1, wait = .06) {
+  if (good) { if (!crowdPlay('roar', 1.15 * v, wait)) { sfx('goal'); return; } crowdPlay('roar', .7 * v, wait + .12, 900, .72); }     // (the second one's the rumble of the stands)
+  else if (crowdPlay('groan', 1 * v, wait)) crowdPlay('roar', .4 * v, wait + .15, 750, .95); else sfx('ooh');              // (and their lot, away at the other end)
+}
+// what they're up to: loud while you wait, louder before a big one, then a hush as he runs up
+function crowdMood() {
+  if (!CRW.clips) return;
+  const P = penP(), on = !S.demo && !!P && (S.phase === 'pens' || !!P.live), k = P && P.crit ? 1.35 : 1; let v = 0, f = 5000, q = .4;
+  if (on) {
+    const g = P.stage;
+    if (g === 'wait' || g === 'setup' || g === 'aim') { v = (.4 + .22 * clamp(P.t / 2, 0, 1)) * k; f = 6500; }
+    else if (g === 'go' || g === 'hold' || g === 'run' || g === 'runup') { v = .05; f = 420; q = .13; }
+    else if (g === 'flight') { v = .06; f = 700; q = .1; }
+    else { v = .5; f = 5000; q = .5; }
+    if (S.paused) v *= .3;
+  }
+  if (on !== CRW.on) { CRW.on = on; ambLevel(ambV); }
+  if (S.demo !== CRW.dm) { CRW.dm = S.demo; CRW.one.gain.setTargetAtTime(S.demo ? 0 : 1, AC.currentTime, .15); }
+  if (Math.abs(v - CRW.lv) > .004 || f !== CRW.f) { CRW.lv = v; CRW.f = f; CRW.bed.gain.setTargetAtTime(v, AC.currentTime, q); CRW.lp.frequency.setTargetAtTime(f, AC.currentTime, q); }
+}
+// breathing in, or out
+function breath(out, v) {
+  if (!AC || muted || S.demo) return; const t = AC.currentTime, d = out ? .6 : .5, s = AC.createBufferSource(), b = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = NB; b.type = 'bandpass'; b.Q.value = 1.1; b.frequency.setValueAtTime(out ? 1150 : 1300, t); b.frequency.linearRampToValueAtTime(out ? 650 : 2100, t + d);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + d * (out ? .2 : .7)); g.gain.linearRampToValueAtTime(0, t + d); s.connect(b); b.connect(g); g.connect(MG); s.start(t, Math.random()); s.stop(t + d + .05);
 }
 function whistleEnd() { sfx('whistle', 1); setTimeout(() => sfx('whistle', 1), 330); setTimeout(() => sfx('whistle', 2.2), 660); }
 
@@ -322,9 +428,9 @@ function nearestTo(T, x, y, noGK, ex) { let m = 1e9, r = null; for (const p of T
 function startMatch(a, b, opt) {
   const clash = colorDist(TEAMS[a].h[0], TEAMS[b].h[0]) < 140, hu = opt.demo ? -1 : 0;
   S.teams = [makeTeam(a, 0, 1, false, 'team', hu === 0), makeTeam(b, 1, -1, clash, opt.demo ? 'team' : S.diff, false)];
-  S.players = S.teams[0].players.concat(S.teams[1].players); fixKeeperKits(); S.ref = makeRef(); S.gone = [];
+  S.players = S.teams[0].players.concat(S.teams[1].players); fixKeeperKits(); S.ref = makeRef(); S.gone = []; S.rp = null; REC.n = 0;
   S.ball = newBall(); S.human = hu; S.demo = !!opt.demo; S.mode = opt.mode; S.possTeam = -1; crowdKit(); bbReset();
-  S.matchLen = opt.demo ? 100 : S.lenSetting; S.clock = 0; S.half = 1; S.goals = []; S.pens = null; S.recorded = false; S.ftPens = false;
+  S.matchLen = opt.demo ? 100 : S.lenSetting; S.clock = 0; S.half = 1; S.goals = []; S.pens = S.pk = null; cam.pw = 0; S.recorded = false; S.ftPens = false;
   S.firstKick = Math.random() < .5 ? 0 : 1; S.paused = false; S.stats = newStats();
   PARTS.length = 0;
   setupKickoff(S.firstKick);
@@ -364,7 +470,8 @@ function setupKickoff(ti) {
 
 // ---------- simulation ----------
 function step(dt) {
-  S.now += dt;
+  { const P = penP(); if (P && P.stop > 0) { P.stop -= dt; return; } if (P && P.slow > 0) { P.slow -= dt; dt *= .3; } }   // (stop: the ball's just hit your gloves)
+  S.now += dt; fpTick(dt);
   partsTick(dt); bbTick(dt); deadTick(dt);
   switch (S.phase) {
     case 'kickoff': S.phaseT -= dt; idleTick(dt); if (S.phaseT <= 0) { S.phase = 'play'; sfx('whistle', 1); } break;
@@ -379,6 +486,7 @@ function step(dt) {
   refTick(dt); if (S.gone.length) goneTick(dt);
   netTick(dt);
   visTick(dt);
+  recTick(); replayTick(dt);
   clearEdges();
 }
 function idleTick(dt) {
@@ -391,10 +499,10 @@ function idleTick(dt) {
   ballTick(dt); bodies(dt);
 }
 function playTick(dt) {
-  S.clock += dt;
+  S.clock += dt; if (S.pk) pkTick(dt);
   teamContext(dt);
   for (const p of S.players) timers(p, dt);
-  if (S.human >= 0) humanTick(S.teams[S.human], dt, false);
+  if (S.human >= 0 && !(S.pk && S.pk.live && S.pk.humanKeeps)) humanTick(S.teams[S.human], dt, false);
   for (const p of S.players) if (!isCtl(p)) aiTick(p, dt);
   physicsPlayers(dt);
   for (const p of S.players) stateContacts(p);
@@ -403,7 +511,7 @@ function playTick(dt) {
   if (S.phase === 'play') rulesCheck();
   bodies(dt);
   const end = S.matchLen / 2 * S.half;
-  if (S.phase === 'play' && S.clock >= end && (!shotInFlight() || S.clock > end + 2.5)) endHalf();
+  if (S.phase === 'play' && S.clock >= end && !(S.pk && S.pk.live) && (!shotInFlight() || S.clock > end + 2.5)) endHalf();
 }
 function restartTick(dt) {
   const R = S.restart, T = S.teams[R.team], tk = R.taker;
@@ -416,12 +524,12 @@ function restartTick(dt) {
   // a goal kick: the other side clear the box (they walk out, nobody is moved)
   if (R.kind === 'goalkick') for (const p of S.teams[1 - R.team].players) if (!p.gk && inOwnBox(T, p.x, p.y)) moveTo(p, fromA(T, BOX_D + 40), p.y, false);
   const ready = R.stage === 'ready', free = R.kind === 'free';
-  if (free) { freeTick(R, T, tk, dt); freeGap(R, dt); }
+  if (free) { freeTick(R, T, tk, dt); if (S.phase !== 'restart') return; if (!R.pen) freeGap(R, dt); }
   if (R.stage === 'ready' && !ready) return;   // (the taker couldn't get to the ball: it's just been put down for him)
   if (free && ['hurt', 'book', 'go'].includes(R.stage)) { if (R.stage === 'hurt') { tk.dvx = tk.dvy = 0; if (tk.state === 'run') tk.faceTo = Math.atan2(R.hy - tk.y, R.hx - tk.x); } }
   else if (!ready) seqTick(R, T, tk, dt);
   else {
-    R.rt += dt;
+    R.rt = S.rp ? 0 : R.rt + dt;   // (nobody takes it till the replay's over)
     if (S.human === T.idx && R.rt > .3) { const iv = inputVec(); if (iv.x || iv.y) R.aim = Math.atan2(iv.y, iv.x); }
     if (S.human === T.idx) T.passPick = R.kind === 'corner' ? null : pickTarget(tk, Math.cos(R.aim), Math.sin(R.aim), { gk: true, cone: .5, max: tk.holding ? 650 : 1300 });
     tk.faceTo = R.go ? Math.atan2(S.ball.y - tk.y, S.ball.x - tk.x) : R.aim;
@@ -698,6 +806,7 @@ function doJob(p) {
 }
 function aiTick(p, dt) {
   p.dvx = p.dvy = 0; p.sprinting = false;
+  if (S.pk && S.pk.live && S.pk.keeper === p) { pkKeeper(S.pk, dt); return; }
   if (p.state !== 'run') return;
   const T = p.team, b = S.ball;
   if (p.gk) { aiKeeper(p, dt); return; }
@@ -1045,7 +1154,7 @@ function diveHips(k) { const D = k.dv; if (!D) return 0; const t = S.now - D.at;
 function startDive(k, sgn, dist, t, h = .5) {
   if (k.state !== 'run') return;
   const K = keeperMind(k);
-  K.plan = { kind: 'dive', dir: sgn, ty: k.y + sgn * (dist + KD.reach), tz: 8 + 55 * h, arr: S.now + Math.max(.2, t) + KD.load, t: 0, phase: 'load', lt: S.phase === 'pens' ? KD.load * .4 : 0, wrong: 0 };
+  K.plan = { kind: 'dive', dir: sgn, ty: k.y + sgn * (dist + KD.reach), tz: 8 + 55 * h, arr: S.now + Math.max(.2, t) + KD.load, t: 0, phase: 'load', lt: penP() ? KD.load * .4 : 0, wrong: 0 };
   k.ik = { x: k.x, y: K.plan.ty, z: K.plan.tz, w: 0, ty: K.plan.ty, tz: K.plan.tz };
 }
 function keeperDistribute(k) {
@@ -1734,113 +1843,161 @@ function netConstrain(b) {
   const left = b.x < CX, line = left ? -BR : PW + BR;
   if (left ? b.x > line : b.x < line) { b.x = line; b.vx *= -.2; }
 }
-// ----- the nets: each goal's netting is four panels (back, roof, two sides), each a grid of knots pinned along its
-// edges to the frame and the ground. A knot only moves along its panel's normal, like a drum skin: the ball pushes the
-// knots it touches, the stretched panel pushes the ball back (a spring, firm near the frame and softest in the middle)
-const NET_H = 6, NET_HARD = 850 * SHOT_X, NET_D = 52, NET_MAX = 40, NET_C = 650, NET_DAMP = 7, NET_SUB = 6;
-const NET_K = (NET_HARD / NET_D) ** 2;
+// ----- the nets: each goal's netting is one sheet of knots joined by strings (back, roof and sides sewn together), hung a
+// little loose, laced to the posts and bar and tied here and there to the back frame and the ground. Knots have weight and
+// move freely; a string only pulls, once it's taut. The ball and the knots it meets push each other, so a shot drags the net
+// out until it's tight, the net takes the pace off it, and it drops down the netting. Once it's still it sleeps (no cost).
+const NET_H = 6, NET_SUB = 10, NET_IT = 2, NET_G = 420, NET_AIR = 2.2, NET_BW = 1 / 80, NET_MU = .3, NET_OUT = 30, NET_R = BR + .7, NET_VMAX = 2600;
 const NETS = [], _nuv = [0, 0, 0];
-// how free the net is to give at (u, v): tight where it's tied to the frame, looser along the ground pegs
 const netEdge = x => clamp(4 * Math.min(x, 1 - x), 0, 1);
-const netFree = (p, u, v) => netEdge(u) * (p.gnd ? clamp(4 * (1 - v), 0, 1) * clamp(.65 + 3 * v, 0, 1) : netEdge(v));
 function netMake(gx, d) {
   const bx = gx - d * GD, sx = Math.sign(bx - gx), y1 = CY - GW / 2, y2 = CY + GW / 2, bh = GH * .78, top = u => lerp(GH, bh, clamp(u, 0, 1));
-  const rl = hyp(GD, GH - bh), rn = [sx * (GH - bh) / rl, 0, GD / rl];
+  const rl = hyp(GD, GH - bh), rn = [sx * (GH - bh) / rl, 0, GD / rl], nw = Math.round(GW / NET_H), nd = Math.round(rl / NET_H), nh = Math.round((GH + bh) / 2 / NET_H);
+  // the four sheets (they share the knots along their seams). uv: where a point is on a sheet, and how far outside it
   const P = [
-    { k: 'back', gnd: true, nu: Math.round(GW / NET_H), nv: Math.round(bh / NET_H), lu: GW, lv: bh, n: [sx, 0, 0],
+    { k: 'back', nu: nw, nv: nh, lu: GW, lv: bh, n: [sx, 0, 0], slack: 1.07,
       at: (u, v, o) => { o[0] = bx; o[1] = lerp(y1, y2, u); o[2] = v * bh; },
       uv: (x, y, z, o) => { o[0] = (y - y1) / GW; o[1] = z / bh; o[2] = (x - bx) * sx; } },
-    { k: 'roof', nu: Math.round(GW / NET_H), nv: Math.round(rl / NET_H), lu: GW, lv: rl, n: rn,
+    { k: 'roof', nu: nw, nv: nd, lu: GW, lv: rl, n: rn, slack: 1.025,
       at: (u, v, o) => { o[0] = gx + sx * GD * v; o[1] = lerp(y1, y2, u); o[2] = lerp(GH, bh, v); },
       uv: (x, y, z, o) => { const ax = x - gx, az = z - GH; o[0] = (y - y1) / GW; o[1] = (ax * sx * GD - az * (GH - bh)) / (rl * rl); o[2] = ax * rn[0] + az * rn[2]; } },
   ];
   for (const [yy, ny] of [[y1, -1], [y2, 1]])
-    P.push({ k: 'side', gnd: true, nu: Math.round(GD / NET_H), nv: Math.round(GH / NET_H), lu: GD, lv: (GH + bh) / 2, n: [0, ny, 0],
+    P.push({ k: 'side', nu: nd, nv: nh, lu: GD, lv: (GH + bh) / 2, n: [0, ny, 0], slack: 1.045,
       at: (u, v, o) => { o[0] = gx + sx * GD * u; o[1] = yy; o[2] = v * top(u); },
       uv: (x, y, z, o) => { const u = (x - gx) * sx / GD; o[0] = u; o[1] = z / top(u); o[2] = (y - yy) * ny; } });
-  let N = 0;
-  for (const p of P) { p.W = p.nu + 1; p.N = p.W * (p.nv + 1); p.o = N; N += p.N; p.d = new Float32Array(p.N); p.w = new Float32Array(p.N); p.rest = new Float32Array(p.N * 3);
-    for (let j = 0; j <= p.nv; j++) for (let i = 0; i <= p.nu; i++) { p.at(i / p.nu, j / p.nv, _nuv); p.rest.set(_nuv, (j * p.W + i) * 3); } }
-  const idx = [];
-  for (const p of P) for (let j = 0; j <= p.nv; j++) for (let i = 0; i <= p.nu; i++) {
-    const a = p.o + j * p.W + i;
-    if (i < p.nu && j > 0) idx.push(a, a + 1);            // (the ground row is left out: it lies on the grass)
-    if (j < p.nv) idx.push(a, a + p.W);
-  }
-  const G = { i: NETS.length, gx, sx, P, N, pos: new Float32Array(N * 3), awake: false, dirty: true, cts: [], shake: null };
-  NETS.push(G); netWrite(G);
+  const key = new Map(), R = [], own = [], pin = [], E = new Map(), idx = [];
+  P.forEach((p, k) => {
+    const id = [], W = p.nu + 1;
+    for (let j = 0; j <= p.nv; j++) for (let i = 0; i <= p.nu; i++) {
+      p.at(i / p.nu, j / p.nv, _nuv); const h = _nuv.map(v => Math.round(v * 20)).join();
+      let q = key.get(h); if (q === undefined) { q = own.length; key.set(h, q); R.push(..._nuv); own.push(k); pin.push(0); }
+      id.push(q);
+      // laced all along the posts and the bar; tied every third knot along the back frame and the ground, and at every corner
+      const eu = i === 0 || i === p.nu, ev = j === 0 || j === p.nv;
+      if (Math.abs(_nuv[0] - gx) < .01 || eu && ev || eu && j % 3 === 0 || ev && i % 3 === 0) pin[q] = 1;
+    }
+    for (let j = 0; j <= p.nv; j++) for (let i = 0; i <= p.nu; i++) for (const [c, w] of [[i < p.nu, 1], [j < p.nv, W]]) {
+      if (!c) continue; const a = id[j * W + i], b = id[j * W + i + w], h = Math.min(a, b) + '_' + Math.max(a, b); if (E.has(h)) continue;
+      const seam = w === 1 ? j === 0 || j === p.nv : i === 0 || i === p.nu;
+      E.set(h, [a, b, hyp(R[a * 3] - R[b * 3], R[a * 3 + 1] - R[b * 3 + 1], R[a * 3 + 2] - R[b * 3 + 2]) * (seam ? 1.015 : p.slack)]);
+      if (!(w === 1 && j === 0 && p.k !== 'roof')) idx.push(a, b);            // (the ground row isn't drawn: it lies on the grass)
+    }
+  });
+  const N = own.length, es = [...E.values()];
+  const G = { i: NETS.length, gx, sx, P, N, rest: Float32Array.from(R), x: Float32Array.from(R), q: new Float32Array(N * 3), v: new Float32Array(N * 3), pin: Uint8Array.from(pin), own: Uint8Array.from(own),
+    ea: Uint16Array.from(es, a => a[0]), eb: Uint16Array.from(es, a => a[1]), el: Float32Array.from(es, a => a[2]), pos: new Float32Array(N * 3), awake: false, done: false, hit: false, quiet: 0, idle: 0, dirty: true, shake: null };
+  // let it hang: the other goal's is the same the other way round
+  const O = NETS[0];
+  if (O) for (let i = 0; i < N * 3; i++) G.rest[i] = i % 3 ? O.rest[i] : gx + sx * (O.rest[i] - O.gx) * O.sx;
+  else { for (let i = 0; i < N; i++) if (!pin[i]) for (let c = 0; c < 3; c++) G.x[i * 3 + c] += P[own[i]].n[c] * (own[i] === 1 ? -1 : 1);
+    for (let i = 0; i < 150; i++) netSim(G, DT, null); G.rest.set(G.x); }
+  netReset(G); NETS.push(G);
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(G.pos, 3)); geo.setIndex(idx);
   G.geo = geo; G.line = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: PAL.paperCream, transparent: true, opacity: .55 }));
   G.line.frustumCulled = false; G.line.userData.dyn = true;
   return G;
 }
+function netReset(G) { G.x.set(G.rest); G.v.fill(0); G.awake = false; G.quiet = 0; netWrite(G); }
 // knot positions into the line geometry (scene axes: x, height, y)
 function netWrite(G) {
-  for (const p of G.P) { const n = p.n;
-    for (let q = 0; q < p.N; q++) { const r = q * 3, d = p.d[q], o = (p.o + q) * 3;
-      G.pos[o] = p.rest[r] + n[0] * d; G.pos[o + 1] = p.rest[r + 2] + n[2] * d; G.pos[o + 2] = p.rest[r + 1] + n[1] * d; } }
+  const { x, pos } = G; for (let i = 0; i < x.length; i += 3) { pos[i] = x[i]; pos[i + 1] = x[i + 2]; pos[i + 2] = x[i + 1]; }
   G.dirty = true;
 }
-// a ball against the netting: o is the match ball or a dead ball. Which side of each panel it's on is remembered while
-// it's over the panel, so a ball that's in stays in and one outside stays out.
+// one tick of a net, in small steps. B: a ball { c: centre, m: how it's moving, dv: what the net does to that, side: which side of each sheet }
+function netSim(G, dt, B) {
+  const { x, q, v, pin, ea, eb, el, own, N } = G, h = dt / NET_SUB, air = Math.exp(-(NET_AIR + 4 * G.idle) * h), M = N * 3, E = ea.length; let hit = 0;
+  for (let ss = 0; ss < NET_SUB; ss++) {
+    for (let i = 0; i < M; i += 3) { q[i] = x[i]; q[i + 1] = x[i + 1]; q[i + 2] = x[i + 2]; if (pin[i / 3]) continue; v[i + 2] -= NET_G * h; x[i] += v[i] * h; x[i + 1] += v[i + 1] * h; x[i + 2] += v[i + 2] * h; }
+    let c, bx, by, bz, any = false;
+    if (B) { c = B.c; for (let k = 0; k < 3; k++) c[k] += (B.m[k] + B.dv[k]) * h; if (c[2] < BR) c[2] = BR; bx = c[0]; by = c[1]; bz = c[2]; }
+    for (let it = 0; it < NET_IT; it++) {
+      for (let k = 0; k < E; k++) {
+        const e = it & 1 ? E - 1 - k : k, a = ea[e] * 3, b = eb[e] * 3, wa = pin[ea[e]] ? 0 : 1, wb = pin[eb[e]] ? 0 : 1; if (!(wa + wb)) continue;
+        const dx = x[b] - x[a], dy = x[b + 1] - x[a + 1], dz = x[b + 2] - x[a + 2], l2 = dx * dx + dy * dy + dz * dz, L = el[e]; if (l2 <= L * L) continue;
+        const l = Math.sqrt(l2), s = (l - L) / l / (wa + wb), sa = s * wa, sb = s * wb;
+        x[a] += dx * sa; x[a + 1] += dy * sa; x[a + 2] += dz * sa; x[b] -= dx * sb; x[b + 1] -= dy * sb; x[b + 2] -= dz * sb;
+      }
+      if (B) for (let k = 0; k < N; k++) {
+        const i = k * 3; let dx = x[i] - c[0], dy = x[i + 1] - c[1], dz = x[i + 2] - c[2]; if (dx > NET_R || dx < -NET_R || dy > NET_R || dy < -NET_R || dz > NET_R || dz < -NET_R) continue;
+        const l2 = dx * dx + dy * dy + dz * dz; if (l2 >= NET_R * NET_R) continue;
+        // a knot the ball has got past is put back on its own side of it
+        const n = G.P[own[k]].n, sd = -B.side[own[k]], al = dx * n[0] + dy * n[1] + dz * n[2]; if (sd && al * sd < 0) { dx -= 2 * al * n[0]; dy -= 2 * al * n[1]; dz -= 2 * al * n[2]; }
+        const l = Math.sqrt(l2) || 1e-3, wk = pin[k] ? 0 : 1, s = NET_R / l, w = 1 / (wk + NET_BW), px = c[0] + dx * s - x[i], py = c[1] + dy * s - x[i + 1], pz = c[2] + dz * s - x[i + 2];
+        x[i] += px * wk * w; x[i + 1] += py * wk * w; x[i + 2] += pz * wk * w; c[0] -= px * NET_BW * w; c[1] -= py * NET_BW * w; c[2] -= pz * NET_BW * w; any = true;
+        // the strings grip the ball a little
+        if (wk && !it) { const g = NET_MU * h; x[i] += (B.m[0] + B.dv[0]) * g; x[i + 1] += (B.m[1] + B.dv[1]) * g; x[i + 2] += (B.m[2] + B.dv[2]) * g; }
+      }
+    }
+    if (any) {
+      if (c[2] < BR) c[2] = BR;
+      let ex = (c[0] - bx) / h, ey = (c[1] - by) / h, ez = (c[2] - bz) / h, j = hyp(ex, ey, ez);
+      if (j > 1e-4) {
+        // the net soaks up nearly all of it: it can stop the ball dead, but only ever nudges it back out
+        const D = B.dv, m = B.m; ex /= j; ey /= j; ez /= j; const u0 = (m[0] + D[0]) * ex + (m[1] + D[1]) * ey + (m[2] + D[2]) * ez; j = Math.min(j, Math.max(0, NET_OUT - u0));
+        D[0] += ex * j; D[1] += ey * j; D[2] += ez * j; hit += j;
+        const ux = m[0] + D[0], uy = m[1] + D[1], uz = m[2] + D[2], un = ux * ex + uy * ey + uz * ez, tx = ux - un * ex, ty = uy - un * ey, tz = uz - un * ez, tl = hyp(tx, ty, tz), g = tl > 1e-4 ? Math.min(1, NET_MU * j / tl) : 0;
+        D[0] -= tx * g; D[1] -= ty * g; D[2] -= tz * g;
+        const f = 1 - Math.exp(-3 * h); for (let k = 0; k < 3; k++) D[k] -= (m[k] + D[k]) * f;
+      }
+    }
+    for (let i = 0; i < M; i += 3) {
+      if (pin[i / 3]) continue; const lo = x[i + 2] < .3; if (lo) x[i + 2] = .3; const f = air * (lo ? .85 : 1);
+      let a = (x[i] - q[i]) / h * f, b = (x[i + 1] - q[i + 1]) / h * f, d = (x[i + 2] - q[i + 2]) / h * air; const s = a * a + b * b + d * d; if (s > NET_VMAX * NET_VMAX) { const k = NET_VMAX / Math.sqrt(s); a *= k; b *= k; d *= k; }
+      v[i] = a; v[i + 1] = b; v[i + 2] = d;
+    }
+  }
+  return hit;
+}
+// a ball against the netting: o is the match ball or a dead ball. Which side of each sheet it's on is remembered while
+// it's over the sheet, so a ball that's in stays in and one outside stays out.
 function netBall(o, dt, live) {
   let nc = 0;
   for (const G of NETS) {
-    if (Math.abs(o.x - G.gx) > GD + 40 || Math.abs(o.y - CY) > GW / 2 + 40 || o.z > GH + 40) { if (o.ns) for (let k = 0; k < 4; k++) o.ns[G.i * 4 + k] = 0; continue; }
+    if (Math.abs(o.x - G.gx) > GD + 60 || Math.abs(o.y - CY) > GW / 2 + 60 || o.z > GH + 60) { if (o.ns) for (let k = 0; k < 4; k++) o.ns[G.i * 4 + k] = 0; continue; }
     o.ns = o.ns || new Int8Array(8);
+    const m = [o.vx, o.vy, o.vz], c = [o.x - m[0] * dt, o.y - m[1] * dt, Math.max(BR, o.z + BR - m[2] * dt)];
     for (let k = 0; k < 4; k++) {
-      const p = G.P[k], key = G.i * 4 + k; p.uv(o.x, o.y, o.z, _nuv);
-      const u = _nuv[0], v = _nuv[1], s = _nuv[2], mu = BR / p.lu, mv = BR / p.lv;
-      if (u < -mu || u > 1 + mu || v < -mv || v > 1 + mv) { o.ns[key] = 0; continue; }
-      if (live && o.inNet) o.ns[key] = -1;                   // a goal is in, whatever it does to the netting
-      else if (!o.ns[key]) o.ns[key] = s >= 0 ? 1 : -1;
-      const side = o.ns[key], pen = side < 0 ? s + BR : BR - s;
-      if (pen <= 0) continue;
-      const f = netFree(p, clamp(u, 0, 1), clamp(v, 0, 1)), soft = .1 + .9 * f, kk = NET_K / (soft * soft), c = .5 * Math.sqrt(kk), mx = NET_MAX * soft + 1;
-      const dx = p.n[0] * side, dy = p.n[1] * side, dz = p.n[2] * side, vn = o.vx * dx + o.vy * dy + o.vz * dz;
-      // the stretched net pushes back (implicit, so the stiff edges stay steady), and drags along its surface
-      let vn2 = (vn + dt * kk * pen) / (1 + dt * c + dt * dt * kk);
-      let px = 0;
-      if (pen > mx) { px = pen - mx; if (vn2 < 0) vn2 = 0; }
-      const tf = Math.exp(-dt * (1.5 + .12 * pen)), tx = (o.vx - vn * dx) * tf, ty = (o.vy - vn * dy) * tf, tz = (o.vz - vn * dz) * tf;
-      o.vx = tx + vn2 * dx; o.vy = ty + vn2 * dy; o.vz = tz + vn2 * dz;
-      if (px) { o.x += dx * px; o.y += dy * px; o.z += dz * px; }
-      G.cts.push({ p, cu: clamp(u, 0, 1) * p.lu, cv: clamp(v, 0, 1) * p.lv, s: side < 0 ? Math.min(s, mx - BR) : Math.max(s, BR - mx), side, w: o.vx * p.n[0] + o.vy * p.n[1] + o.vz * p.n[2] });
-      G.awake = true; nc++;
-      if (live && pen > 3 && !o.netHitT) { o.netHitT = .25; if (Math.abs(vn) > 250) sfx('thud', Math.min(.6, Math.abs(vn) / 1500)); }
+      const p = G.P[k], key = G.i * 4 + k; p.uv(o.x, o.y, o.z + BR, _nuv);
+      const u = _nuv[0], v = _nuv[1], mu = BR / p.lu, mv = BR / p.lv;
+      if (live && o.inNet) o.ns[key] = -1;                     // a goal is in, whatever it does to the netting
+      else if (u < -mu || u > 1 + mu || v < -mv || v > 1 + mv) o.ns[key] = 0;
+      else if (!o.ns[key]) {      // (outside if it is now, or was a tick ago, unless it's just come over the goal line)
+        const s = _nuv[2]; p.uv(c[0], c[1], c[2], _nuv); const front = p.k === 'side' ? _nuv[0] < 0 : p.k === 'roof' && _nuv[1] < 0;
+        o.ns[key] = s >= 0 || _nuv[2] >= 0 && !front ? 1 : -1;
+      }
+    }
+    // asleep: does it touch a knot on its way (and not just lie against it)?
+    if (!G.awake) {
+      const l = hyp(m[0], m[1], m[2]) * dt, n = Math.max(1, Math.ceil(l / 4)); if (l < .08) continue;
+      let t = false; for (let a = 0; a <= n && !t; a++) { const X = c[0] + m[0] * dt * a / n, Y = c[1] + m[1] * dt * a / n, Z = c[2] + m[2] * dt * a / n; for (let i = 0; i < G.N * 3; i += 3) if (Math.abs(G.x[i] - X) < NET_R && Math.abs(G.x[i + 1] - Y) < NET_R && (G.x[i] - X) ** 2 + (G.x[i + 1] - Y) ** 2 + (G.x[i + 2] - Z) ** 2 < NET_R * NET_R) { t = true; break; } }
+      if (!t) continue; G.awake = true; G.quiet = G.idle = 0;
+    }
+    const B = { c, m, dv: [0, 0, 0], side: o.ns.subarray(G.i * 4, G.i * 4 + 4) }, hit = netSim(G, dt, B); G.done = true; G.hit = hit > 25;
+    if (hit > .01) {
+      nc++; o.x = c[0]; o.y = c[1]; o.z = Math.max(0, c[2] - BR); o.vx = m[0] + B.dv[0]; o.vy = m[1] + B.dv[1]; o.vz = m[2] + B.dv[2]; o.spin = 0; o.kn = 0;
+      if (live && !o.netHitT && hit > 60) { o.netHitT = .5; sfx('thud', Math.min(.6, hyp(m[0], m[1], m[2]) / 1500)); }
+    }
+    // never through it, whatever happens: a last stop some way beyond where the sheet hangs
+    for (let k = 0; k < 4; k++) {
+      const p = G.P[k], side = o.ns[G.i * 4 + k]; if (!side) continue; p.uv(o.x, o.y, o.z + BR, _nuv);
+      const u = _nuv[0], v = _nuv[1]; if (!(live && o.inNet) && (u < -.1 || u > 1.1 || v < -.1 || v > 1.1)) continue;
+      const mx = (side < 0 ? 12 : 8) + (side < 0 ? 26 : 14) * netEdge(clamp(u, 0, 1)) * (p.k === 'roof' ? netEdge(clamp(v, 0, 1)) : 1), over = (side < 0 ? _nuv[2] + BR : BR - _nuv[2]) - mx; if (over <= 0) continue;
+      const dx = p.n[0] * side, dy = p.n[1] * side, dz = p.n[2] * side, vn = o.vx * dx + o.vy * dy + o.vz * dz; o.x += dx * over; o.y += dy * over; o.z = Math.max(0, o.z + dz * over); if (vn < 0) { o.vx -= vn * dx; o.vy -= vn * dy; o.vz -= vn * dz; }
     }
   }
-  // a hard shot into a top corner: the net wraps round it and it hangs there for a moment before it drops
-  if (live && nc && !o.snagged && o.z > GH * .55 && Math.abs(o.y - CY) > GW / 2 - 26 && hyp(o.vx, o.vy, o.vz) > 250) { o.snag = .32; o.snagged = true; }
-  if (o.snag) { o.snag = Math.max(0, o.snag - dt); o.vz += GRAV * .85 * dt; const f = Math.exp(-5 * dt); o.vx *= f; o.vy *= f; }
   if (o.netHitT) o.netHitT = Math.max(0, o.netHitT - dt);
 }
-// the knots: a damped wave across each panel, edges held; knots under a ball keep out of its way
+// nets nobody's ball moved this tick swing on by themselves until they're still
 function netTick(dt) {
   for (const G of NETS) {
     if (G.shake) { G.shake.t += dt; if (G.shake.t > .4) G.shake = null; }
-    if (!G.awake) { G.cts.length = 0; continue; }
-    const h = dt / NET_SUB, R = BR + 2;
-    let big = 0;
-    for (let ss = 0; ss < NET_SUB; ss++) for (const p of G.P) {
-      const { nu, nv, W, d, w } = p, cu = (NET_C * nu / p.lu) ** 2, cv = (NET_C * nv / p.lv) ** 2;
-      for (let j = 1; j < nv; j++) for (let i = 1; i < nu; i++) { const q = j * W + i;
-        w[q] += (cu * (d[q - 1] + d[q + 1] - 2 * d[q]) + cv * (d[q - W] + d[q + W] - 2 * d[q]) - NET_DAMP * w[q] - 40 * d[q]) * h; }
-      for (let j = 1; j < nv; j++) for (let i = 1; i < nu; i++) { const q = j * W + i; d[q] = clamp(d[q] + w[q] * h, -NET_MAX - 4, NET_MAX + 4); }
-      for (const C of G.cts) { if (C.p !== p) continue;
-        const i0 = Math.max(1, Math.floor((C.cu - R) / p.lu * nu)), i1 = Math.min(nu - 1, Math.ceil((C.cu + R) / p.lu * nu));
-        const j0 = Math.max(1, Math.floor((C.cv - R) / p.lv * nv)), j1 = Math.min(nv - 1, Math.ceil((C.cv + R) / p.lv * nv));
-        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-          const r = hyp(i / nu * p.lu - C.cu, j / nv * p.lv - C.cv); if (r >= R) continue;
-          const q = j * W + i, sf = Math.sqrt(R * R - r * r);
-          if (C.side < 0) { const need = C.s + sf; if (d[q] < need) { d[q] = need; w[q] = Math.max(w[q], C.w); } }
-          else { const need = C.s - sf; if (d[q] > need) { d[q] = need; w[q] = Math.min(w[q], C.w); } }
-        }
-      }
-    }
-    for (const p of G.P) for (let q = 0; q < p.N; q++) big = Math.max(big, Math.abs(p.d[q]), Math.abs(p.w[q]) * .1);
-    if (big < .03 && !G.cts.length) { for (const p of G.P) { p.d.fill(0); p.w.fill(0); } G.awake = false; }
-    G.cts.length = 0; netWrite(G);
+    if (!G.awake) continue;
+    G.idle = G.done && G.hit ? 0 : Math.min(3, G.idle + dt); if (!G.done) netSim(G, dt, null); G.done = false;
+    let s = 0; for (let i = 0; i < G.v.length; i++) { const a = Math.abs(G.v[i]); if (!(a <= s)) s = a; }
+    if (!(s < 1e5)) { netReset(G); continue; }                 // (should it ever go wrong, it starts again as it hung)
+    G.quiet = s < (G.idle < 3 ? 7 : 30) ? G.quiet + dt : 0; if (G.quiet > .35) { G.v.fill(0); G.awake = false; }
+    netWrite(G);
   }
 }
 // the ball hits a post or the bar: the frame shudders and the netting next to it ripples
@@ -1848,11 +2005,10 @@ function netStrike(hp) {
   const G = NETS.find(g => g.gx === hp.gx); if (!G) return;
   const str = clamp(hp.vn / 900, .15, 1);
   G.shake = { t: 0, a: 1.4 * str, nx: hp.nx, ny: hp.ny };
-  for (const p of G.P) { p.uv(hp.x, hp.y, hp.z, _nuv); const cu = _nuv[0] * p.lu, cv = _nuv[1] * p.lv;
-    for (let j = 1; j < p.nv; j++) for (let i = 1; i < p.nu; i++) { const r = hyp(i / p.nu * p.lu - cu, j / p.nv * p.lv - cv); if (r < 22) p.w[j * p.W + i] += 55 * str * (1 - r / 22) * (((i + j) & 1) ? 1 : -.6); } }
-  G.awake = true;
-}
-function netRender() {
+  for (let k = 0; k < G.N; k++) { if (G.pin[k]) continue; const i = k * 3, r = hyp(G.x[i] - hp.x, G.x[i + 1] - hp.y, G.x[i + 2] - hp.z); if (r > 40) continue;
+    const n = G.P[G.own[k]].n, a = 120 * str * (1 - r / 40) * (k & 1 ? 1 : -.4); for (let c = 0; c < 3; c++) G.v[i + c] += n[c] * a; }
+  G.awake = true; G.quiet = G.idle = 0;
+}function netRender() {
   for (const G of NETS) {
     if (G.dirty) { G.geo.attributes.position.needsUpdate = true; G.dirty = false; }
     if (G.grp) { const K = G.shake; if (K) { const o = K.a * Math.exp(-K.t * 12) * Math.sin(K.t * 2 * Math.PI * 24); G.grp.position.set(K.nx * o, 0, K.ny * o); } else G.grp.position.set(0, 0, 0); }
@@ -1864,6 +2020,7 @@ function ballInteractions(dt) {
   if (b.inNet) return;
   for (const T of S.teams) {
     const k = T.players[0];
+    if (S.pk && S.pk.live && S.pk.fp && S.pk.keeper === k) { if (fpHit(S.pk)) return; continue; }
     if (k.kickCD <= 0 && (k.state === 'run' || k.state === 'dive' || k.state === 'getup') && shotAtKeeper(k)) { const h = keeperRigHit(k); if (h) { keeperSave(k, h); return; } }
   }
   let best = null, bd = 1e9;
@@ -2085,8 +2242,8 @@ function contest(dt) {
 
 // ---------- fouls ----------
 // Only a slide can be a foul: one that takes the player before it touches the ball. (Win the ball first and it's fair, even if he goes over it.)
-// Play stops, he goes down and reacts, the ref blows and points, then it's a plain free kick from the spot; from just outside the box if it
-// happened inside it. All of it runs as a restart of kind 'free': hurt (everyone stops), go (the taker gets the ball), then pick, walk,
+// Play stops, he goes down and reacts, the ref blows and points, then it's a plain free kick from the spot, or a penalty if it
+// happened inside the box. All of it runs as a restart of kind 'free': hurt (everyone stops), go (the taker gets the ball), then pick, walk,
 // place, back and ready like any other.
 let foulsOn = true;
 const FREE_GAP = 200;   // how far the other side stand off a free kick
@@ -2096,18 +2253,20 @@ function slideHits(p, q) {
 }
 function foul(p, q, a) {
   const T = q.team, b = S.ball, hx = q.x, hy = q.y;
+  if (S.pk) { if (S.pk.live) penOver(S.pk, .2); S.pk = null; }
   S.stats.fouls++; const bk = sanction(p, q, a, b.owner === q || b.last === q && !b.owner);
   for (const r of S.players) { r.charge = null; r.buffer = null; r.autoUntil = 0; r.wind = null; r.tap = null; if (r.ka) { r.ka.plan = null; r.ka.shot = null; } if (!r.dv) r.ik = null; }
   if (b.owner === q) { b.vx = q.vx * .7 + Math.cos(a) * 50; b.vy = q.vy * .7 + Math.sin(a) * 50; b.vz = 30; }
   b.owner = null; b.intended = null; calm(b); q.holding = false;
   // where it's taken from
   let bx = clamp(hx, 30, PW - 30), by = clamp(hy, 30, PH - 30);
-  if (inOwnBox(p.team, bx, by)) bx = fromA(T, PW - BOX_D - 45);
+  const pen = inOwnBox(p.team, bx, by); if (pen) { bx = fromA(T, PW - SPOT); by = CY; }
   let tk = null, bd = 1e9;
   for (const r of T.players) { if (r.gk || r === q) continue; const d = hyp(r.x - bx, r.y - by) + (r.state === 'run' ? 0 : 600); if (d < bd) { bd = d; tk = r; } }
+  if (pen) tk = penTaker(T);
   const face = Math.atan2(CY - by, oppGoalX(T) - bx);
-  S.restart = { kind: 'free', team: T.idx, taker: tk, bx, by, px: bx - Math.cos(face) * (PR + 5), py: by - Math.sin(face) * (PR + 5), aim: face, face, t: 0, rt: 0, st: 0, stage: 'hurt',
-    hurt: q, who: p, hx, hy, cw: 0, bk, delay: S.demo ? .5 : rnd(.8, 1.5) };
+  S.restart = { kind: 'free', pen, team: T.idx, taker: tk, bx, by, px: bx - Math.cos(face) * (PR + 5), py: by - Math.sin(face) * (PR + 5), aim: face, face, t: 0, rt: 0, st: 0, stage: 'hurt',
+    hurt: q, who: p, hx, hy, cw: 0, bk, hitAt: S.now, men: S.players, delay: S.demo ? .5 : rnd(.8, 1.5) };
   S.phase = 'restart';
   if (S.human === T.idx) setCtl(T, tk);
   const behind = Math.cos(angDiff(q.face, a)) > .5;
@@ -2128,13 +2287,14 @@ function freeTick(R, T, tk, dt) {
     // (it doesn't settle under the man on the ground)
     { const dx = b.x - q.x, dy = b.y - q.y, d = hyp(dx, dy) || 1; if (d < 44) { b.vx += dx / d * 420 * dt; b.vy += dy / d * 420 * dt; } }
     b.x = clamp(b.x, 12, PW - 12); b.y = clamp(b.y, 12, PH - 12);
-    if (!R.blown && R.t > .32) { R.blown = true; sfx('whistle', 1.5); if (!S.demo) { toast('Foul'); sfx('ooh', .5); } }
+    if (!R.blown && R.t > .32) { R.blown = true; sfx('whistle', 1.5); if (!S.demo) { if (R.pen) { banner('PENALTY!'); sfx('ooh'); } else { toast('Foul'); sfx('ooh', .5); } } if (R.pen) crowdEvent('chance', R.team, T.dir > 0 ? 1 : 0); }
     // the one who did it gets up slowly, then turns to the ref
     if (p.state === 'getup' && p.gKind === 'slide') { p.gKind = 'slideF'; p.stT = p.stN = 1.05; }
     if (p.reK && p.state === 'run' && R.t > .9) { p.re = { k: p.reK, t: 0, dur: p.reK === 'head' ? 1.7 : 2.1 }; p.reK = null; }
     if (R.st > 2.7 && (p.state === 'run' || R.st > 4)) {
       R.stage = 'go'; R.st = 0;
       if (R.bk) { if (bookMode === 'always' || bookMode === 'cards' && R.bk.k !== 'warn') bookStart(R); else bookStep(R.bk, 3); }
+      if (R.stage === 'go') replayStart(R);
     }
   }
   // he gives the man on the ground some room
@@ -2147,7 +2307,12 @@ function freeTick(R, T, tk, dt) {
     if (m === 0 || s < 30 || r === p && R.back) { const c = r.re && W ? W : R.t < 5 ? { x: R.hx, y: R.hy } : b; r.faceTo = r.gk ? null : Math.atan2(c.y - r.y, c.x - r.x); }
   }
   if (R.stage === 'book') { bookTick(R, tk, dt); return; }
-  if (R.t > 15 && R.stage !== 'ready') { freeSet(R); return; }   // (whatever's in the way, it never hangs)
+  if (R.pen && R.stage === 'go') {   // (the picture's covered while everyone gets to his place)
+    tk.dvx = tk.dvy = 0; if (S.rp) { R.hadRp = true; return; }
+    if (R.pw == null) { R.pw = R.hadRp || S.demo ? 0 : .24; if (R.pw) wipe(); }
+    R.pw -= dt; if (R.pw <= 0) penBegin(R); return;
+  }
+  if (R.t > 15 && R.stage !== 'ready' && !R.pen) { freeSet(R); return; }   // (whatever's in the way, it never hangs)
   if (R.stage === 'go') {
     // over to the ball (round the man on the ground, not through him)
     const d = hyp(b.x - tk.x, b.y - tk.y);
@@ -2175,11 +2340,12 @@ function freeSet(R) {
   tk.x = R.bkx; tk.y = R.bky; tk.vx = tk.vy = tk.dvx = tk.dvy = 0; tk.face = tk.yaw = R.face;
   seqReady(R);
 }
-const freeOn = () => { const R = S.restart; return !S.demo && S.phase === 'restart' && !!R && R.kind === 'free' && R.stage !== 'ready' && R.t > 1; };
+const freeOn = () => { const R = S.restart; return !S.demo && S.phase === 'restart' && !!R && R.kind === 'free' && (R.stage !== 'ready' && R.t > 1 || !!S.rp); };
 function freeSkip() {
   if (!freeOn()) return false;
-  const R = S.restart, q = R.hurt, W = S.ref;
+  const R = S.restart, q = R.hurt, W = S.ref; if (S.rp) S.rp = null; if (R.stage === 'ready') return true;
   if (R.bk && !R.bk.over) { if (R.stage === 'book') bookEnd(R); else { bookStep(R.bk, 3); R.bk.over = true; } }
+  if (R.pen) { if (R.pw == null) { R.stage = 'go'; R.hadRp = false; } return true; }
   for (const p of [q, R.who]) { p.re = null; p.reK = null; if (p.state !== 'run') { p.state = 'run'; p.stT = 0; p.fl = null; } }
   q.limp = 3;
   // everyone who'd have walked clear by now is clear
@@ -2223,7 +2389,7 @@ function sendOff(p) {
   T.players.splice(i, 1); S.players = S.players.filter(q => q !== p);
   if (T.ctl === p) { T.ctl = null; setCtl(T, nearestTo(T, S.ball.x, S.ball.y, true)); }
   if (T.lastPresser === p) T.lastPresser = null;
-  p.job = p.off = null; p.charge = null; p.goneT = 0; p.exitY = p.y < CY + 150 ? -50 : PH + 50; S.gone.push(p);
+  p.job = p.off = null; p.charge = null; p.goneT = 0; p.wk = WKA.s; p.exitY = p.y < CY + 150 ? -50 : PH + 50; S.gone.push(p);
   const F = FORMS[SHORT[T.players.length]]; if (!F) return;
   const men = T.players.filter(q => !q.gk), spots = F.filter(f => f.r !== 'GK'), pairs = [];
   for (const q of men) for (const f of spots) pairs.push([hyp((q.base.x - f.x) * 1.4, q.base.y - f.y) + (q.role === f.r ? 0 : .15), q, f]);
@@ -2234,10 +2400,11 @@ function sendOff(p) {
 function goneTick(dt) {
   for (const p of S.gone.slice()) {
     p.goneT += dt; reTick(p, dt); if (p.state !== 'run') { timers(p, dt); }
-    const go = p.goneT > .35 && Math.abs(p.exitY - p.y) > 4, v = go ? 66 : 0, d = Math.sign(p.exitY - p.y);
-    p.vx += (0 - p.vx) * Math.min(1, 6 * dt); p.vy += (v * d - p.vy) * Math.min(1, 4 * dt); p.x += p.vx * dt; p.y += p.vy * dt;
-    if (go) p.face += angDiff(p.face, d * Math.PI / 2) * Math.min(1, 4 * dt);
-    p.sad = !p.act; p.eye = go ? { x: p.x, y: p.exitY + d * 200 } : p.eye; body(p, dt);
+    // (he turns first, and only ever walks the way he's facing. While the replay's on nobody can see him, so he gets on with it)
+    const go = p.goneT > .35 && Math.abs(p.exitY - p.y) > 4, d = Math.sign(p.exitY - p.y), tn = angDiff(p.face, d * Math.PI / 2), v = go ? WKA.v * Math.max(0, Math.cos(tn)) : 0, k = Math.min(1, 5 * dt), m = replayOn() ? Math.min(6, Math.abs(p.exitY - p.y) / 60 + 1) : 1;
+    p.vx += (Math.cos(p.face) * v - p.vx) * k; p.vy += (Math.sin(p.face) * v - p.vy) * k; p.x += p.vx * dt * m; p.y += p.vy * dt * m;
+    if (go) p.face += clamp(tn * 4, -2.6, 2.6) * dt;
+    p.sad = !p.act; p.eye = go ? { x: p.x, y: p.exitY + d * 200 } : p.eye; body(p, dt); if (m === 1) plantFeet(p); else p.ft = null;
     if (!go && p.goneT > 4 && Math.abs(p.x - cam.x) > 650) S.gone.splice(S.gone.indexOf(p), 1);
   }
 }
@@ -2286,8 +2453,87 @@ function bookTick(R, tk, dt) {
     W.card = t > .95 && t < (red ? 3.1 : 3.6) ? 'y' : red && t > 3.3 && t < 6 ? 'r' : null; W.book = !red && t > 3.95 && t < 5.25;
     p.shk = t > 2.2 && t < 3.4 ? .32 * Math.sin((t - 2.2) * 9) : 0;
   }
-  if (t > BOOK_LEN[B.k]) { bookEnd(R); R.t = Math.max(R.t, 4.3); R.stage = 'go'; R.st = 0; }
+  if (t > BOOK_LEN[B.k]) { bookEnd(R); R.t = Math.max(R.t, 4.3); R.stage = 'go'; R.st = 0; replayStart(R); }
 }
+// ---------- the foul again, in slow motion ----------
+// The last few seconds of everyone's movement are always being written down: every joint of every player, sixty times a second, into one fixed
+// block of numbers (nothing new is made while playing). The replay draws from that with a low camera, while underneath the real match carries on
+// getting the free kick ready. Nothing in here changes the match.
+let rpMode = 'always';
+try { const m = localStorage.getItem('jl-replay'); if (['always', 'cards', 'off'].includes(m)) rpMode = m; } catch (e) {}
+const RIG_K = ['o', 'u2', 'r2', 'f2', 'neck', 'hc', 'uh', 'rh', 'fh', 'cw', 'rp', 'fp', 'rc', 'fc'], LEG_K = ['hip', 'knee', 'ank', 'heel', 'toe'], ARM_K = ['sh', 'el', 'hand'];
+const REC = { N: 190, M: 23, F: 90, n: 0, at: -9, who: null, ref: null, J: null, B: null, T: null };
+function rigWrite(R, A, k) {
+  const w = v => { A[k++] = v[0]; A[k++] = v[1]; A[k++] = v[2]; };
+  for (const q of RIG_K) w(R[q]); for (const L of R.legs) for (const q of LEG_K) w(L[q]); for (const a of R.arms) for (const q of ARM_K) w(a[q]);
+}
+function rigRead(k, k2, u) {
+  const A = REC.J, r = () => { const v = [A[k] + (A[k2] - A[k]) * u, A[k + 1] + (A[k2 + 1] - A[k + 1]) * u, A[k + 2] + (A[k2 + 2] - A[k + 2]) * u]; k += 3; k2 += 3; return v; }, R = { legs: [], arms: [] };
+  for (const q of RIG_K) R[q] = r(); for (let i = 0; i < 2; i++) { const L = {}; for (const q of LEG_K) L[q] = r(); R.legs.push(L); } for (let i = 0; i < 2; i++) { const a = {}; for (const q of ARM_K) a[q] = r(); R.arms.push(a); }
+  return R;
+}
+function recTick() {
+  if (S.demo || rpMode === 'off' || S.rp) return;
+  const R = S.restart; if (S.phase !== 'play' && !(S.phase === 'restart' && R && R.kind === 'free' && R.stage === 'hurt' && R.t < 1.3)) return;
+  if (!REC.J) { REC.J = new Float32Array(REC.N * REC.M * REC.F); REC.B = new Float32Array(REC.N * 3); REC.T = new Float64Array(REC.N); }
+  // (a break in play: start again, so nobody jumps)
+  if (REC.who !== S.players || Math.abs(S.now - REC.at) > .05) { REC.n = 0; REC.who = S.players; REC.ref = S.ref; }
+  REC.at = S.now;
+  const f = REC.n++ % REC.N, b = S.ball, V = b.vis, U = S.rise; REC.T[f] = S.now;
+  const v = seenBall(); REC.B[f * 3] = v.x; REC.B[f * 3 + 1] = v.y; REC.B[f * 3 + 2] = v.z;
+  for (let i = 0; i < REC.M; i++) {
+    const p = i < 22 ? REC.who[i] : REC.ref; if (!p) continue; if (!p.rig) body(p, 0);
+    rigWrite(V && V.o === p && V.rig || U && U.p === p && U.rig || p.rig, REC.J, (f * REC.M + i) * REC.F);
+  }
+}
+// where in the recording a moment is: two neighbouring pictures and how far between them
+function recAt(t) {
+  let i = Math.max(0, REC.n - REC.N); const end = REC.n - 1; let lo = i, hi = end;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (REC.T[m % REC.N] <= t) lo = m; else hi = m; }
+  const a = REC.T[lo % REC.N], b = REC.T[hi % REC.N]; return [lo % REC.N, hi % REC.N, b > a ? clamp((t - a) / (b - a), 0, 1) : 0];
+}
+const recPos = (i, t) => { const [f, g, u] = recAt(t), k = (f * REC.M + i) * REC.F, m = (g * REC.M + i) * REC.F, J = REC.J; return [J[k] + (J[m] - J[k]) * u, J[k + 1] + (J[m + 1] - J[k + 1]) * u]; };
+const recRig = i => { const [f, g, u] = S.rp.at; return rigRead((f * REC.M + i) * REC.F, (g * REC.M + i) * REC.F, u); };
+const replayOn = () => S.rp && S.rp.on ? S.rp : null;
+function replayStart(R) {
+  if (!REC.n || REC.who !== R.men || rpMode === 'off' || rpMode === 'cards' && !(R.bk && R.bk.k !== 'warn')) return;
+  const first = REC.T[Math.max(0, REC.n - REC.N) % REC.N], last = REC.T[(REC.n - 1) % REC.N], hit = R.hitAt; if (first > hit - .3 || last < hit + .5) return;
+  const iq = REC.who.indexOf(R.hurt), ip = REC.who.indexOf(R.who), rp = { R, hit, u: Math.max(first, hit - 1.15), end: Math.min(last, hit + 1.15), w: 0, on: false, out: 0, iq, ip, snd: false };
+  // the camera: side on to the slide, with nobody standing in the way, and not in the stand
+  const q = recPos(iq, hit), p0 = recPos(ip, hit - .2), p1 = recPos(ip, hit), l = hyp(p1[0] - p0[0], p1[1] - p0[1]) || 1, sx = (p1[0] - p0[0]) / l, sy = (p1[1] - p0[1]) / l; let best = -1e9;
+  for (let i = 0; i < 24; i++) {
+    const yaw = i / 24 * TAU, cx = Math.sin(yaw), cy = Math.cos(yaw), D = 235, x = q[0] + cx * D, y = q[1] + cy * D;
+    let sc = 1.3 * Math.abs(sx * cy - sy * cx) + .3 * cy; if (x < -40 || x > PW + 40 || y < -30 || y > PH + 30) sc -= 4;
+    for (const t of [hit - .35, hit, hit + .45]) for (let j = 0; j < REC.M; j++) {
+      if (j === iq || j === ip || !(j < 22 ? REC.who[j] : REC.ref)) continue;
+      const o = recPos(j, t), al = (o[0] - q[0]) * cx + (o[1] - q[1]) * cy, off = Math.abs((o[0] - q[0]) * cy - (o[1] - q[1]) * cx); if (al > 12 && al < D + 20 && off < 48) sc -= t === hit ? 1 : .5;
+    }
+    if (sc > best) { best = sc; rp.yaw = yaw; }
+  }
+  rp.x = q[0]; rp.y = q[1]; rp.D = 262; S.rp = rp; replayPose(rp, 1); wipe();
+}
+function replayPose(rp, k) {
+  rp.at = recAt(rp.u);
+  // it watches the man on the ball first, then the two of them; and creeps in and round a little
+  const q = recPos(rp.iq, rp.u), p = recPos(rp.ip, rp.u), w = .15 + .25 * ease((rp.u - rp.hit + .5) / .5);
+  rp.x += (lerp(q[0], p[0], w) - rp.x) * k; rp.y += (lerp(q[1], p[1], w) - rp.y) * k; rp.D += (205 - rp.D) * Math.min(1, k * .3);
+}
+function replayTick(dt) {
+  const rp = S.rp; if (!rp) return; if (S.phase !== 'restart' || S.restart !== rp.R) { S.rp = null; return; }
+  rp.w += dt; if (rp.w < .24) return; rp.on = true;                 // (the wipe covers the picture first)
+  const d = rp.u - rp.hit, slow = ease((d + .32) / .2) * (1 - ease((d - .42) / .25));
+  rp.u = Math.min(rp.end, rp.u + dt * lerp(.62, .24, slow)); rp.yaw += .035 * dt;
+  if (!rp.snd && rp.u >= rp.hit) { rp.snd = true; sfx('tackle', .5); }
+  replayPose(rp, Math.min(1, 5 * dt));
+  if (rp.u >= rp.end - .12) { if (!rp.out) wipe(); rp.out += dt; if (rp.out > .24) S.rp = null; }
+}
+// a few blades of grass kicked up, worked out from the time since the slide
+function replayBits(rp) {
+  const t = rp.u - rp.hit, o = []; if (t <= 0 || t > .6) return o; const q = recPos(rp.iq, rp.hit);
+  for (let i = 0; i < 10; i++) { const a = i * 2.4, v = 30 + (i * 37 % 45), z = (70 + (i * 53 % 80)) * t - 210 * t * t; if (z > 0) o.push({ kind: 'bit', x: q[0] + Math.cos(a) * v * t, y: q[1] + Math.sin(a) * v * t, z, life: .6 - t, c: i % 2 ? PAL.turfShadow : PAL.turfStripe }); }
+  return o;
+}
+function wipe() { const el = $('wipe'); el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); }
 // ---------- rules ----------
 // posts and crossbar: capsules, tested along the ball's path this tick so a fast shot can't pass through one
 const FR_R = 1.7, FR_E = .68;
@@ -2317,6 +2563,7 @@ function frameHit(o, ox, oy, oz) {
 function frameCollide() {
   const b = S.ball, h = frameHit(b, b.px != null ? b.px : b.x, b.py != null ? b.py : b.y, b.pz != null ? b.pz : b.z);
   if (!h || h.vn < 60) return;
+  b.frameAt = S.now; b.frameZ = b.z;
   b.owner = null; b.intended = null; calm(b); sfx('post', Math.min(1, h.vn / 600)); cam.shake = Math.max(cam.shake, 3 + Math.min(4, h.vn / 200));
   netStrike(h);
 }
@@ -2331,6 +2578,7 @@ function rulesCheck() {
       const def = S.teams.find(T => ownGoalX(T) === gx);
       // a shot that's just missed: the attacking fans have their hands on their heads
       const lk = S.lastKick; if (lk && lk.kind && S.now - lk.t < 2.5 && Math.abs(b.y - CY) < GW / 2 + 160) crowdEvent('miss', 1 - def.idx, gx === 0 ? 0 : 1);
+      if (S.pk) penWide();
       if (b.lastTeam === def.idx) startOut('corner', 1 - def.idx, gx, b.y < CY ? 0 : PH); else startOut('goalkick', def.idx, 0, 0);
       return;
     }
@@ -2502,7 +2750,8 @@ function startRestart(kind, ti, x, y) {
   if (!S.demo) { toast(kind === 'throw' ? 'Throw-in' : 'Corner'); sfx('whistle', .5); }
 }
 function goalScored(T) {
-  const b = S.ball, sc = b.last, own = !!sc && sc.team !== T;
+  const b = S.ball, PK = S.pk, sc = PK && b.last === PK.keeper && T.idx === PK.shootT ? PK.shooter : b.last, own = !!sc && sc.team !== T;   // (in off the keeper: still the taker's goal)
+  if (PK) { if (PK.live) penOver(PK, 1.2); S.pk = null; }
   b.inNet = true; b.snagged = false; b.snag = 0; b.owner = null; b.intended = null; T.score++; S.stats.goals++; crowdEvent('goal', T.idx);
   S.goals.push({ t: T.idx, num: sc ? sc.num : 0, min: Math.max(1, Math.min(90, Math.ceil(S.clock / S.matchLen * 90))), own });
   S.phase = 'goal'; S.phaseT = S.demo ? 2.2 : 3.6;
@@ -2510,7 +2759,7 @@ function goalScored(T) {
   for (const p of S.players) { p.charge = null; p.buffer = null; p.autoUntil = 0; p.wind = null; p.tap = null; if (p.state === 'tackle') p.state = 'run'; if (p.ka) { p.ka.plan = null; p.ka.shot = null; } if (!p.dv) p.ik = null; }
   if (sc && !own) sc.celeb = { type: ['run', 'slide', 'spin'][Math.floor(Math.random() * 3)], t: 0, tx: oppGoalX(T) - T.dir * 70, ty: sc.y < CY ? 40 : PH - 40, done: false };
   cam.shake = 9;
-  if (!S.demo) { banner(own ? 'OWN GOAL!' : 'GOAL!', scoreLine()); sfx('goal'); confetti(T); }
+  if (!S.demo) { banner(own ? 'OWN GOAL!' : 'GOAL!', scoreLine()); if (PK) penNoise(T.idx === S.human, PK.crit ? 1.2 : .9); else sfx('goal'); confetti(T); }
   updateHud();
 }
 const scoreLine = () => `${S.teams[0].d.c} ${S.teams[0].score} – ${S.teams[1].score} ${S.teams[1].d.c}`;
@@ -2743,6 +2992,12 @@ const HANDS = (() => {
   const note = o => two(.55, 0, 1.5, Object.assign({ note: 1, hPit: .55, pit: .04 }, o)), cross = two(.85, -.3, .8, { pit: .05 }), wide = two(.8, 1, .3, { pit: .02 });
   const plead = two(.6, .6, 1, { shR: 1.2, shL: 1.2, hPit: -.12 }), hed = o => two(2, .9, 1.9, Object.assign({ hed: 1, hPit: .1 }, o)), recoil = two(.85, .95, .5, { pit: -.17, hPit: -.5 }), drop = two(.06, .16, .1, { pit: .14, hPit: .6 });
   return {
+    pen: {
+      breath: [[0, N({})], [.5, N({ pit: -.07, hPit: -.2, shR: 1.5, shL: 1.5, aAR: .3, aAL: .3 })], [.85, N({ pit: -.07, hPit: -.2, shR: 1.6, shL: 1.6, aAR: .3, aAL: .3 })], [1.5, N({ pit: .06, hPit: .1, aTR: .12, aTL: .12, aKR: .2, aKL: .2 })], [1.9, N({})]],
+      miss: [[0, N({})], [.3, recoil], [.75, hed({ pit: -.08, hPit: -.15 })], [1.5, hed({ pit: .1, hPit: .45 })], [2.1, drop], [2.6, drop]],
+      // coiled up, both fists into the air, three pumps, then arms out and chest out at the crowd
+      roar: [[0, N({})], [.22, two(.45, .35, 2.1, { pit: .24, hPit: .3 })], [.46, two(2.3, .62, .5, { pit: -.12, hPit: -.38 })], [.7, two(1.9, .5, 1.75, { pit: .02, hPit: -.2 })], [.9, two(2.3, .62, .5, { pit: -.12, hPit: -.38 })], [1.12, two(1.9, .5, 1.75, { pit: .02, hPit: -.2 })], [1.32, two(2.3, .62, .5, { pit: -.12, hPit: -.38 })], [1.62, two(.9, .95, 1.25, { pit: -.14, hPit: -.34 })], [2.4, two(.85, 1, 1.15, { pit: -.16, hPit: -.38 })], [2.7, N({})]]
+    },
     ref: {
       call: [[0, N({})], [.3, N({ aTR: 1.35, aAR: .2, aKR: .3 })], [.6, N({ aTR: 1.05, aAR: .15, aKR: 1.5 })], [.85, N({ aTR: 1.35, aAR: .2, aKR: .4 })], [1.12, N({ aTR: 1.05, aAR: .15, aKR: 1.5 })], [1.5, N({})]],
       warn: [[0, N({})], [.45, wag], [2.1, wag], [2.5, cross], [2.85, wide], [3.15, cross], [3.5, wide], [3.8, wide], [4.3, N({})]],
@@ -2797,7 +3052,7 @@ function refTick(dt) {
       if (R.t < .25) { tx = W.x; ty = W.y; } else { tx = R.hurt.x + R.sx * 62; ty = Math.max(20, R.hurt.y - 62); near = 10; }
       if (!W.whis && R.t > .2) { W.whis = R; W.re = { k: 'whistle', t: 0, dur: 1.05 }; }
       // then the arm out: which way it's going
-      if (R.t > 1.35) { const k = R.t < 3.3 ? 1 : 0; W.pnt = W.pnt || { a: 0, w: 0 }; W.pnt.a = dir === 1 ? 0 : Math.PI; W.pnt.to = k; }
+      if (R.t > 1.35) { const k = R.t < 3.3 ? 1 : 0; W.pnt = W.pnt || { a: 0, w: 0 }; W.pnt.a = R.pen ? Math.atan2(R.by - W.y, R.bx - W.x) : dir === 1 ? 0 : Math.PI; W.pnt.to = k; }
     } else { tx = R.bx - dir * 70; ty = R.by + (R.by > CY ? -1 : 1) * 175; top = 120; near = 14; if (W.pnt) W.pnt.to = 0; }
   } else if (S.phase === 'goal' || S.phase === 'half' || S.phase === 'ft') { tx = CX; ty = CY + 120; top = 110; near = 60; }
   if (!free) W.whis = null;
@@ -2854,6 +3109,23 @@ function gaitMix(m) {
   const w = clamp((m - .3) / .4, 0, 1), s = clamp((m - 1.08) / .35, 0, 1);
   return { walk: 1 - w, run: w * (1 - s), sprint: w * s };
 }
+// a man walking off on his own (p.wk: the ground he covers in one stride): longer steps, timed so each foot stays where it's put
+const WKA = { k: 1.3, s: 40, v: 42 };
+// each foot stays exactly where it came down until he pushes off it: the leg is bent to fit
+function plantFeet(p) {
+  const F = p.ft || (p.ft = [null, null]), R = p.rig;
+  for (let i = 0; i < 2; i++) {
+    const u = ((p.ph / TAU + i * .5) % 1 + 1) % 1, L = R.legs[i], a = L.ank;
+    if (u > .62 || hyp(p.vx, p.vy) < 6) { F[i] = null; continue; }
+    if (!F[i]) { if (u > .3) continue; F[i] = [a[0], a[1]]; }
+    const w = 1 - ease((u - .47) / .14), dx = (F[i][0] - a[0]) * w, dy = (F[i][1] - a[1]) * w, H = L.hip, A = [a[0] + dx, a[1] + dy, a[2]];
+    let v = sub(A, H), d = Math.hypot(v[0], v[1], v[2]); const mx = FIG.thigh + FIG.shin - .04, n = vN(v);
+    if (d > mx) { A[2] += Math.min(1.5, d - mx); v = sub(A, H); d = Math.min(mx, Math.hypot(v[0], v[1], v[2])); }
+    const k = sub(L.knee, H), kd = vD(k, n), q = vN([k[0] - n[0] * kd + R.f2[0] * .5, k[1] - n[1] * kd + R.f2[1] * .5, k[2] - n[2] * kd]), qd = vD(q, n), q1 = vN([q[0] - n[0] * qd, q[1] - n[1] * qd, q[2] - n[2] * qd]);
+    const c = clamp((FIG.thigh ** 2 + d * d - FIG.shin ** 2) / (2 * FIG.thigh * d), -1, 1), s = Math.sqrt(1 - c * c), dz = A[2] - a[2];
+    L.knee = [0, 1, 2].map(j => H[j] + (n[j] * c + q1[j] * s) * FIG.thigh); L.ank = A; L.heel = [L.heel[0] + dx, L.heel[1] + dy, L.heel[2] + dz]; L.toe = [L.toe[0] + dx, L.toe[1] + dy, L.toe[2] + dz];
+  }
+}
 function locoPose(p) {
   if (p.gk) return locoPoseKeeper(p);
   const m = p.mv, g = ease(m / .14), W = gaitMix(m), ph = p.ph / TAU;
@@ -2862,6 +3134,7 @@ function locoPose(p) {
   for (const [K, off] of [['R', 0], ['L', .5]]) {
     const t = ph + off, sa = Math.sin(TAU * (t - .17));     // the arm swings with the other leg: furthest forward as this leg is furthest back
     P['th' + K] = g * mix(G => gaitCurve(G.th, t)) * D2R;
+    if (p.wk) P['th' + K] = .16 + (P['th' + K] - .16) * WKA.k;
     P['kn' + K] = .1 + g * (mix(G => gaitCurve(G.kn, t)) * D2R - .1);
     // the leg isn't on a rail: it swings out a touch as it comes through, then in, so the foot lands under the body
     const to = mix(G => G.to), u = ((t % 1) + 1) % 1, swing = u > to ? Math.sin(Math.PI * (u - to) / (1 - to)) : 0;
@@ -3001,11 +3274,13 @@ function headLayer(p, P) {
   blend(P, mk({ pit: lerp(-.4, .5, u), hPit: lerp(-.3, .5, u), thR: .9, knR: 1.1, thL: -.3, knL: .8, aTR: .5, aAR: 1, aKR: .4, aTL: .5, aAL: 1, aKL: .4 }), w);
   return w;
 }
+const LEGS = ['thR', 'thL', 'knR', 'knL', 'abR', 'abL', 'bob', 'rol', 'ptw', 'tw', 'aTR', 'aTL'];
 function poseOf(p, draw) {
   const P = locoPose(p), st = p.state, prog = p.stN > 0 ? 1 - p.stT / p.stN : 1;
   let act = p.plw || 0;   // (bending to the ball, his feet are planted: no stride)
   if (!draw) dribLayer(p, P);   // (what's drawn puts his foot on the ball instead: visTick)
   readyLayer(p, P, p.gw);
+  if (p.pl && st === 'run') { const a = p.pl * Math.sign(Math.cos(p.yaw) || 1), k = Math.abs(a), B = a < 0 ? 'L' : 'R', O = a < 0 ? 'R' : 'L'; P.rol += a * .24; P['kn' + B] += .45 * k; P['th' + B] += .2 * k; P['kn' + O] -= .3 * k; P['ab' + O] += .25 * k; P['aA' + B] += .5 * k; P['aT' + B] += .25 * k; }   // (facing a penalty: his weight's on one side)
   if (p.gk) spreadLayer(p, P);
   // a keeper keeps his hands up in front of him, walking, jogging or backpedalling: no arm swing
   if (p.gk && st === 'run' && !p.holding) { const Q = Object.assign({}, P); Object.assign(Q, { aTR: .9, aAR: .5, aKR: .95, aTL: .9, aAL: .5, aKL: .95 }); for (const k of ['aTR', 'aAR', 'aKR', 'aTL', 'aAL', 'aKL']) P[k] = lerp(P[k], Q[k], Math.max(0, .9 - p.gw)); }
@@ -3013,7 +3288,8 @@ function poseOf(p, draw) {
   if (p.plw > .01) blend(P, POSE.place, p.plw);
   let act0 = p.gk ? catchLayer(p, P) : 0;
   if (p.aw > .01) { const sh = Math.sin(S.now * 14) * .1, Q = Object.assign({}, POSE.cheer); Q.aTR += sh; Q.aTL -= sh; blend(P, Q, p.aw); }
-  blend(P, POSE.sad, p.sw);
+  // (head down, but the legs keep walking)
+  if (p.sw > .001) { const L = LEGS.map(k => P[k]), w = Math.min(1, p.mv * 5); blend(P, POSE.sad, p.sw); LEGS.forEach((k, i) => { P[k] = lerp(P[k], L[i], k[0] === 'a' && k[1] === 'T' ? w * .55 : w); }); }
   blend(P, POSE.stag, p.tw);
   blend(P, POSE.air, p.jw);
   if (st === 'tackle') { const w = ease(prog / .3) * (1 - ease((prog - .7) / .3)); blend(P, POSE.tackle, w); act = w; }
@@ -3155,10 +3431,10 @@ function keeperReachTick(p, dt) {
 function body(p, dt) {
   const sp = hyp(p.vx, p.vy), st = p.state, b = S.ball, run = st === 'run';
   p.kT += dt; p.hdT += dt; p.rT += dt; p.cT += dt; p.pT += dt;
-  if ((p.wind || p.tap) && b.owner !== p) { p.wind = null; p.tap = null; }
+  if ((p.wind || p.tap) && b.owner !== p && !(p.wind && p.wind.pen)) { p.wind = null; p.tap = null; }
   p.mv += ((run ? sp / RUN : 0) - p.mv) * Math.min(1, 12 * dt);
   // a keeper in his stance shuffles: short quick steps rather than strides
-  if (run && sp > 8) p.ph = (p.ph + (p.gk ? sp / (p.gw > .4 ? 9 + .22 * sp : 26 + .46 * sp) : cadence(sp)) * TAU * dt) % TAU;
+  if (run && sp > 8) p.ph = (p.ph + (p.gk ? sp / (p.gw > .4 ? 9 + .22 * sp : 26 + .46 * sp) : p.wk ? sp / p.wk : cadence(sp)) * TAU * dt) % TAU;
   // how hard he's speeding up or slowing down, and how sharply he's turning (for the lean)
   if (dt > 0) {
     const kA = Math.min(1, 6 * dt), hd = sp > 25 ? Math.atan2(p.vy, p.vx) : null;
@@ -3216,7 +3492,7 @@ function startPens(a, b, fromMatch) {
     S.ball = newBall(); S.human = 0; S.demo = false; S.mode = 'pens'; S.goals = []; S.clock = 0; S.half = 1; S.stats = newStats(); S.recorded = false; PARTS.length = 0;
   }
   S.phase = 'pens'; S.restart = null; S.celebrate = null; S.gone = [];
-  S.pens = { kicks: [[], []], first: Math.random() < .5 ? 0 : 1, n: 0, fromMatch, winner: -1 };
+  S.pk = null; S.pens = { s: 1, gx: PW, kicks: [[], []], first: Math.random() < .5 ? 0 : 1, n: 0, fromMatch, winner: -1 };
   banner('PENALTIES!');
   pensSetup();
   $('pdots').classList.remove('hidden'); updatePensHud(); updateHud();
@@ -3228,18 +3504,14 @@ function pensSetup() {
   placePlayer(sh, PW - SPOT - 48, CY + 16, 0);
   placePlayer(kp, PW - 7, CY, Math.PI); placeRef(PW - SPOT + 70, CY - 210, Math.PI / 2);
   Object.assign(S.ball, { x: PW - SPOT, y: CY, z: 0, vx: 0, vy: 0, vz: 0, owner: null, inNet: false, intended: null, last: null, fromSet: 0, spin: 0, gf: 1, qd: 0 });
-  Object.assign(P, { shootT: ti, shooter: sh, keeper: kp, stage: 'aim', t: 0, aimY: CY, power: 0, charging: false, shot: null, touched: false, kickAt: 0, diveAt: -9, aiDive: null,
+  Object.assign(P, { shootT: ti, shooter: sh, keeper: kp, stage: 'aim', t: 0, aimY: CY, power: 0, charging: false, shot: null, touched: false, kickAt: 0, diveAt: -9, aiDive: null, fp: null, cel: null, stop: 0,   // (fp: only while you're in goal)
     humanShoots: S.human === ti, humanKeeps: S.human === 1 - ti, plan: { aimY: CY + rnd(-1, 1) * (GW / 2 - 4), power: rnd(.5, .9), delay: rnd(.9, 1.5) } });
+  kp.pl = 0; for (const p of [sh, kp]) { p.act = null; p.eye = null; p.sad = false; }
+  if (P.humanShoots) penStart(P); else if (P.humanKeeps) keepStart(P);
   setHint();
 }
-function humanKeeper(P) {
-  const kp = P.keeper, iv = inputVec();
-  if (kp.state !== 'run') return;
-  kp.dvy = iv.y * 160; kp.dvx = 0; kp.faceTo = Math.PI;
-  if (hit('shoot') || hit('pass') || hit('chip') || hit('thru')) { if (iv.y) startDive(kp, Math.sign(iv.y), 95, .2, .5); else kp.jvz = 230 * JUMP; P.diveAt = S.now; }
-}
 function penKick(sh, shot) {
-  const b = S.ball, dx = PW - b.x, dy = shot.aimY - b.y, d = hyp(dx, dy), pow = shot.power;
+  const b = S.ball, dx = S.pens.gx - b.x, dy = shot.aimY - b.y, d = hyp(dx, dy), pow = shot.power;
   const ang = Math.atan2(dy, dx) + rnd(-1, 1) * (.01 + pow * .018), sp = 560 + 500 * pow, t = d / sp * 1.02;
   const h = clamp(6 + Math.pow(pow, 2.4) * 70 + rnd(-5, 5), 2, 120);
   kick(sh, Math.cos(ang) * sp, Math.sin(ang) * sp, (h - b.z + .5 * GRAV * t * t) / t, null); sfx('shot');
@@ -3247,7 +3519,8 @@ function penKick(sh, shot) {
 function pensOutcome() {
   const b = S.ball, P = S.pens, kp = P.keeper;
   if (b.owner === kp) return 'save';
-  if (!b.owner && !b.inNet && !P.touched && kp.kickCD <= 0) {
+  if (P.fp) { if (fpHit(P) && b.owner === kp) return 'save'; }
+  else if (!b.owner && !b.inNet && !P.touched && kp.kickCD <= 0) {
     const h = keeperRigHit(kp);
     if (h) { P.touched = true; keeperSave(kp, h); if (b.owner === kp) return 'save'; }
   }
@@ -3255,7 +3528,8 @@ function pensOutcome() {
     if (Math.abs(b.y - CY) < GW / 2 - 1 && b.z < GH - BR * .5) { b.inNet = true; return 'goal'; }
     if (b.x > PW + BR) return P.touched ? 'save' : 'miss';
   }
-  if (P.touched && b.vx < 0 && b.x < PW - SPOT) return 'save';
+  if (P.touched && b.vx < 0 && (b.x < PW - SPOT || P.fp && P.fp.k > .3 && b.x < PW - 30)) return 'save';   // (yours: he doesn't wait for it to roll away)
+  if (!P.touched && b.frameAt >= P.kickAt && b.vx < 0 && b.x < PW - 45) return 'miss';
   if (S.now - P.kickAt > 2.2 || (hyp(b.vx, b.vy) < 25 && b.z < 1 && S.now - P.kickAt > .4)) return P.touched ? 'save' : 'miss';
   return null;
 }
@@ -3273,49 +3547,516 @@ function pensTick(dt) {
   const P = S.pens, b = S.ball, sh = P.shooter, kp = P.keeper;
   P.t += dt;
   for (const p of S.players) { timers(p, dt); p.dvx = p.dvy = 0; p.sprinting = false; }
-  if (P.humanKeeps && (P.stage === 'aim' || P.stage === 'runup' || P.stage === 'flight')) humanKeeper(P);
+  if (P.humanKeeps) { penFace(P, dt); fpBody(P); }
   if (kp.state === 'run' && kp.ka && kp.ka.plan) keeperMotor(kp, dt);
+  if (P.humanShoots) { penTell(P, dt); penShoot(P, dt); }
   if (P.stage === 'aim') {
-    if (P.humanShoots) {
-      if (P.t > .4) {
-        P.aimY = clamp(P.aimY + inputVec().y * 170 * dt, CY - GW / 2 - 26, CY + GW / 2 + 26);
-        if (!P.charging && (hit('shoot') || hit('pass') || hit('chip'))) { P.charging = true; P.power = 0; }
-        if (P.charging) { P.power = Math.min(1, P.power + dt / .95); if (!down('shoot') && !down('pass') && !down('chip')) { P.charging = false; P.shot = { aimY: P.aimY, power: P.power }; P.stage = 'runup'; P.t = 0; } }
-      }
-    } else if (P.t > P.plan.delay) { P.shot = { aimY: P.plan.aimY, power: P.plan.power }; P.stage = 'runup'; P.t = 0; }
+    if (!P.humanShoots && P.t > P.plan.delay) { P.shot = { aimY: P.plan.aimY, power: P.plan.power }; P.stage = 'runup'; P.t = 0; }
   } else if (P.stage === 'runup') {
-    const tx = b.x - 9, ty = b.y + 5;
+    const tx = b.x - 9 * P.s, ty = b.y + 5;
     moveTo(sh, tx, ty, false);
-    if (!P.humanKeeps && !P.aiDive && P.t > .25) { const right = Math.sign(P.shot.aimY - CY) || 1, central = Math.abs(P.shot.aimY - CY) < 18; P.aiDive = { side: Math.random() < kp.team.sk.penGuess ? (central ? 0 : right) : (Math.random() < .5 ? (central ? right : -right) : (central ? -right : 0)), at: 0 }; }
+    if (!P.aiDive && P.t > .25) { const right = Math.sign(P.shot.aimY - CY) || 1, central = Math.abs(P.shot.aimY - CY) < 18; P.aiDive = { side: Math.random() < kp.team.sk.penGuess ? (central ? 0 : right) : (Math.random() < .5 ? (central ? right : -right) : (central ? -right : 0)), at: 0 }; }
     if (hyp(sh.x - tx, sh.y - ty) < 7 || P.t > 1) {
-      if (!P.humanShoots && kp.state === 'dive' && S.now - P.diveAt > .12 && Math.random() < .7) P.shot.aimY = CY - kp.diveDir * (GW / 2 - 14);
-      sh.face = Math.atan2(P.shot.aimY - b.y, PW - b.x);
+      sh.face = Math.atan2(P.shot.aimY - b.y, P.gx - b.x);
       penKick(sh, P.shot); P.stage = 'flight'; P.t = 0; P.kickAt = S.now;
       if (P.aiDive) P.aiDive.at = S.now + rnd(-.01, .04);   // a keeper facing a penalty goes as it's struck (he has guessed)
     }
+  } else if (P.stage === 'flight' && P.match) {
+    penGo(P);
   } else if (P.stage === 'flight') {
-    if (P.aiDive && P.aiDive.at && S.now >= P.aiDive.at && kp.state === 'run') { const bz = S.ball.z + S.ball.vz * .3 - .5 * GRAV * .09; if (P.aiDive.side) startDive(kp, P.aiDive.side, 90, .25, (bz - 8) / 55); else kp.jvz = 200 * JUMP; P.aiDive = null; }
+    penGuess(P);
     const res = pensOutcome();
     if (res) {
-      P.stage = 'result'; P.t = 0; P.kicks[P.shootT].push(res === 'goal');
-      banner(res === 'goal' ? 'GOAL!' : res === 'save' ? 'SAVED!' : 'MISSED!');
-      if (res === 'goal') crowdEvent('goal', P.shootT, 0, 3); else { crowdEvent('miss', P.shootT, 1); if (res === 'save') crowdEvent('goal', 1 - P.shootT, 0, 2.2); }
-      if (res === 'goal') { sfx('goal'); confetti(S.teams[P.shootT]); sh.armsUp = true; } else { sfx('ooh'); if (res === 'save') kp.armsUp = true; }
+      P.stage = 'result'; P.t = 0; P.res = res; ambLevel(.05); P.kicks[P.shootT].push(res === 'goal');
+      banner(res === 'goal' ? 'GOAL!' : res === 'save' ? 'SAVED!' : penWhy());
+      if (res === 'goal') crowdEvent('goal', P.shootT, 0, 3); else { crowdEvent('miss', P.shootT, 1); if (res === 'save') crowdEvent('goal', 1 - P.shootT, 0, P.fp ? 4 : 2.2); }
+      if (res === 'goal') { confetti(S.teams[P.shootT]); sh.armsUp = true; } else { if (res === 'save' && !P.fp) kp.armsUp = true; sh.act = { K: HANDS.pen.miss, t: 0, dur: 2.6 }; }
+      penNoise((res === 'goal') === (P.shootT === S.human), P.crit ? 1.2 : .9, res === 'save' && P.fp && P.fp.got ? .16 : .04);
       updatePensHud(); updateHud();
     }
   } else if (P.stage === 'result') {
-    if (P.t > 1.9) {
-      sh.armsUp = false; kp.armsUp = false; P.n++;
+    penAfter(P); if (P.fp && P.res === 'save') fpRoar(P);
+    if (P.t > (P.humanShoots ? 2.5 : P.cel ? 3.5 : 1.9)) {
+      sh.armsUp = false; kp.armsUp = false; kp.eye = null; P.n++;
       const w = pensWinner(P.kicks);
-      if (w >= 0) { P.stage = 'done'; P.t = 0; P.winner = w; banner(`${S.teams[w].d.c} WIN!`, 'on penalties'); } else pensSetup();
+      if (w >= 0) { P.stage = 'done'; P.t = 0; P.winner = w; banner(`${S.teams[w].d.c} WIN!`, 'on penalties'); } else { pensSetup(); return; }
     }
   } else if (P.stage === 'done' && P.t > 2.4) { $('pdots').classList.add('hidden'); showResult(); return; }
   physicsPlayers(dt);
   if (kp.state === 'run' && P.stage !== 'flight' && P.stage !== 'result') kp.y = clamp(kp.y, CY - GW * .2, CY + GW * .2);
-  kp.x = clamp(kp.x, PW - 34, PW - 2);
-  if (P.stage === 'aim') { sh.x = PW - SPOT - 48; sh.y = CY + 16; }
+  kp.x = P.s > 0 ? clamp(kp.x, PW - 34, PW - 2) : clamp(kp.x, 2, 34);
+  if (P.stage === 'aim' && !P.humanShoots) { sh.x = pX(P, PW - SPOT - 48); sh.y = CY + 16; }
   ballTick(dt);
   bodies(dt);
+}
+// ----- a penalty in a match -----
+// A foul in the box. The ref's scene, the card and the replay run as for any foul, then (under a wipe) everyone's in his place. It's the same
+// penalty as in a shootout until the ball is struck; from there it's ordinary play, so a rebound, a corner or a goal kick just happens.
+// S.pk: the penalty that's just been struck. live: until somebody or something has touched it, the keeper is still facing the kick.
+const pX = (P, a) => P.s > 0 ? a : PW - a;     // (written for the goal on the right; the other end is its mirror)
+const penP = () => S.phase === 'pens' ? S.pens : S.pk;
+const penTaker = T => { let r = null, m = -1; for (const p of T.players) { if (p.gk) continue; const v = p.st ? p.st.fin * .6 + p.st.cmp * .4 : 50; if (v > m) { m = v; r = p; } } return r; };
+function penBegin(R) {
+  const T = S.teams[R.team], O = S.teams[1 - R.team], s = T.dir, P = { match: true, s, gx: oppGoalX(T), kicks: null }, sh = T.players.includes(R.taker) ? R.taker : penTaker(T), kp = O.players[0];
+  const at = (a, y) => [pX(P, a), y], look = (x, y) => Math.atan2(CY - y, pX(P, PW - SPOT) - x);
+  // outside the box and the arc, ready to follow it in; a few stay back
+  const by = o => (p, q) => o.indexOf(p.role) - o.indexOf(q.role), A = T.players.filter(p => !p.gk && p !== sh).sort(by('FMD')), D = O.players.filter(p => !p.gk).sort(by('DMF'));
+  const edge = [], nA = Math.min(5, Math.max(0, A.length - 3)), nD = Math.max(0, D.length - 2); for (let i = 0; i < 5; i++) { if (i < nD) edge.push(D[i]); if (i < nA) edge.push(A[i]); } for (let i = 5; i < nD; i++) edge.push(D[i]);
+  edge.forEach((p, i) => { const y = CY + (i % 2 ? 1 : -1) * (146 + (i >> 1) * 48 + rnd(-8, 8)), x = pX(P, PW - BOX_D - 20 - rnd(0, 16)); placePlayer(p, x, y, look(x, y)); });
+  A.slice(nA).forEach((p, i, l) => { const [x, y] = at(PW * .56 + rnd(-30, 30), CY + (i - (l.length - 1) / 2) * 330); placePlayer(p, x, y, look(x, y)); });
+  D.slice(nD).forEach((p, i, l) => { const [x, y] = at(PW * .5 + rnd(-30, 30), CY + (i - (l.length - 1) / 2) * 360); placePlayer(p, x, y, look(x, y)); });
+  placePlayer(T.players[0], pX(P, 260), CY, s > 0 ? 0 : Math.PI);
+  placePlayer(sh, pX(P, PW - SPOT - 48), CY + 16, s > 0 ? 0 : Math.PI); placePlayer(kp, pX(P, PW - 7), CY, gkOut({ x: P.gx })); placeRef(pX(P, PW - SPOT + 70), CY - 210, Math.PI / 2);
+  Object.assign(S.ball, { x: pX(P, PW - SPOT), y: CY, z: 0, vx: 0, vy: 0, vz: 0, owner: null, carry: null, placed: false, inNet: false, intended: null, last: null, lastTeam: T.idx, fromSet: 0, spin: 0, gf: 1, qd: 0 }); calm(S.ball); GL.lastBall = null;
+  Object.assign(P, { shootT: T.idx, shooter: sh, keeper: kp, stage: 'aim', t: 0, aimY: CY, power: 0, shot: null, touched: false, kickAt: 0, diveAt: -9, aiDive: null,
+    humanShoots: S.human === T.idx, humanKeeps: S.human === O.idx, plan: { aimY: CY + rnd(-1, 1) * (GW / 2 - 4), power: rnd(.5, .9), delay: S.demo ? .9 : rnd(1.6, 2.4) } });
+  for (const p of S.players) { p.pl = 0; p.act = p.eye = null; p.re = null; }
+  S.phase = 'pens'; S.restart = null; S.pens = P; S.pk = null; S.rp = null; cam.fk = cam.cw = 0; cam.lean = 0; cam.snap = true;
+  if (S.human === T.idx) setCtl(T, sh);
+  if (P.humanShoots) penStart(P); else if (P.humanKeeps) keepStart(P); else if (!S.demo) sfx('whistle', 1);
+  setHint(); updateHud();
+}
+// struck: play goes on
+function penGo(P) {
+  S.phase = 'play'; S.pk = P; S.pens = null; P.live = true; S.ball.placed = false; S.lastKick.kind = 'pen'; REC.n = 0; S.stats.shots = (S.stats.shots || 0) + 1;
+  P.shooter.eye = null; if (!S.demo) cam.ph = S.now + 9; updateHud();
+  if (P.humanKeeps) { const T = P.keeper.team; setCtl(T, nearestTo(T, S.ball.x, S.ball.y, true)); }   // (yours for the rebound)
+}
+function pkTick(dt) {
+  const P = S.pk, b = S.ball; if (!P) return; P.t += dt;
+  if (!P.live) { if (S.now - P.outAt > 4) S.pk = null; return; }
+  const fr = b.frameAt >= P.kickAt, kp = b.last === P.keeper || b.owner === P.keeper;
+  if (!fr && !b.owner && b.last === P.shooter && S.now - P.kickAt < 1.4) return;
+  penOver(P, .2);
+  if (S.demo) return;
+  if (kp) { banner('SAVED!'); penNoise(P.humanKeeps, P.crit ? 1.2 : .9, .12); crowdEvent('goal', 1 - P.shootT, 0, P.fp ? 4 : 2.2); } else if (fr) { banner(penWhy()); penNoise(P.humanKeeps, .8); }
+}
+function penOver(P, hold) { P.live = false; P.outAt = S.now; P.keeper.pl = 0; cam.ph = S.now + hold; cam.pd = hold < .5 ? .5 : .8; if (!S.demo) setHint(); }
+// it's gone out without anyone touching it
+function penWide() {
+  const P = S.pk; if (!P) return;
+  if (P.live) { penOver(P, .8); if (!S.demo) { banner(penWhy()); penNoise(P.humanKeeps, .8); } }
+  if (S.now - P.kickAt < 2) P.shooter.act = { K: HANDS.pen.miss, t: 0, dur: 2.6 };
+  S.pk = null;
+}
+// the keeper while it's on its way: his dive's already decided (or yours to make)
+function pkKeeper(P, dt) {
+  const kp = P.keeper; if (P.humanKeeps) fpBody(P); else kp.faceTo = gkOut(kp);
+  if (P.kd != null && S.now >= P.kd) { P.kd = null; penDive(P); }
+  penGuess(P); if (kp.state === 'run' && kp.ka && kp.ka.plan) keeperMotor(kp, dt);
+}
+// (a keeper facing the computer's penalty goes the way he's guessed)
+function penGuess(P) {
+  const kp = P.keeper; if (!(P.aiDive && P.aiDive.at && S.now >= P.aiDive.at && kp.state === 'run')) return;
+  const bz = S.ball.z + S.ball.vz * .3 - .5 * GRAV * .09; if (P.aiDive.side) startDive(kp, P.aiDive.side, 90, .25, (bz - 8) / 55); else kp.jvz = 200 * JUMP; P.aiDive = null;
+}
+// ----- their penalty: you're in goal, seen through the keeper's own eyes -----
+// The gloves follow the mouse (or the arrow keys) at a keeper's pace, not instantly. The ball's stopped if they're there when it arrives:
+// well behind it he holds it, nearer the edge it comes off them. His body isn't drawn, but it goes where the gloves go, so it's in the
+// right place when the view swings back out for a rebound.
+const SAVE = {
+  // T: how long the ball takes   size: of the gloves   v: how fast they go   near, far: how wide he aims   hi: how high   mid: how often down the middle
+  // curl: bend   slop: how far off he can be   flip: how often he goes the other way if you've moved early   tell: is his run-up honest   grab: how much of the glove holds it
+  easy:   { T: .65, size: 1.15, v: 470, near: 30, far: 90, hi: 46, mid: .2,  curl: 0,   slop: 4, flip: 0,   tell: true,  grab: .62 },
+  normal: { T: .53, size: .95,  v: 440, near: 35, far: 90, hi: 50, mid: .15, curl: .22, slop: 5, flip: .45, tell: false, grab: .55 },
+  hard:   { T: .48, size: .86,  v: 430, near: 55, far: 95, hi: 58, mid: .15, curl: .4,  slop: 5, flip: .7,  tell: false, grab: .48 }
+};
+const FPX = 8, FPR = [17, 12.5];    // how far in front of the line the gloves are, and how far they reach (with the ball's own size)
+const FPY = GW / 2 - 4, FPZ = [7, GH - 3];   // how far across and how high they go: post to post, grass to bar
+function keepStart(P) {
+  const L = SAVE[S.diff] || SAVE.normal, sh = P.shooter, mid = Math.random() < L.mid, side = mid ? 0 : Math.random() < .5 ? -1 : 1;
+  P.fp = { y: CY, z: 26, vy: 0, vz: 0, ty: CY, tz: 26, L, got: false, k: 9 };
+  P.aim = { y: mid ? rnd(-16, 16) : side * rnd(L.near, L.far), z: Math.random() < .45 ? rnd(1, 8) : rnd(8, L.hi) };
+  P.rs = L.tell ? side : Math.floor(Math.random() * 3) - 1;      // he comes in from one side or straight; on Easy he shoots the way he's running
+  P.land = P.inAt = null; P.kickAt = 0; P.stage = 'wait'; P.sd = P.rs ? -P.rs : 1; P.mx = pX(P, PW - SPOT - 58); P.my = CY - P.rs * 38 + (P.rs ? 0 : 6);
+  P.crit = penCrit(P); P.beat = 0; P.slow = 0; P.blown = P.dvd = P.fpDone = false; P.go = P.plan.delay + .5 + (P.crit ? .9 : 0); P.stop = 0; P.cel = null; P.br = .9; P.bo = false; P.stp = -1;
+  if (P.crit && !S.demo) { const w = g => { const k = P.kicks.map(a => a.slice()); k[P.shootT].push(g); return pensWinner(k); }; if (P.match) banner('BIG SAVE', 'needed here'); else banner('SAVE THIS', w(false) === 1 - P.shootT ? 'to win it' : 'or you\'re out'); }
+  placePlayer(sh, P.mx, P.my, Math.atan2(CY - P.my, 58 * P.s)); sh.act = { K: HANDS.pen.breath, t: 0, dur: 1.9 };
+}
+// him: he waits for the whistle, runs up and hits it
+function penFace(P, dt) {
+  const sh = P.shooter, b = S.ball, A = P.aim, L = P.fp.L;
+  if (P.stage === 'wait' || P.stage === 'go') { P.br -= dt; if (P.br <= 0) { breath(P.bo, P.stage === 'go' ? .11 : .06); P.br = P.bo ? 1 : .62; P.bo = !P.bo; } }
+  if (P.stage === 'wait') {
+    sh.faceTo = Math.atan2(b.y - sh.y, b.x - sh.x); sh.eye = { x: P.gx, y: CY };
+    if (!P.blown && P.t > .5) { P.blown = true; sfx('whistle', 1); if (S.ref) S.ref.re = { k: 'whistle', t: 0, dur: .8 }; }
+    if (P.crit) { P.beat -= dt; if (P.beat <= 0) { P.beat = .7; penBeat(P, 1); crowdEvent('chance', P.shootT, P.s > 0 ? 1 : 0); } }
+    if (P.t > P.go) { P.stage = 'go'; P.t = 0; P.beat = .12; sh.act = null; ambLevel(.012); $('hint').classList.add('off'); }
+  } else if (P.stage === 'go') {
+    const tx = b.x - 9 * P.s, ty = b.y + P.sd * 5, dx = tx - sh.x, dy = ty - sh.y, d = hyp(dx, dy) || 1, v = Math.min(160, 45 + P.t * 125);
+    sh.dvx = dx / d * v; sh.dvy = dy / d * v; sh.faceTo = Math.atan2(b.y - sh.y, b.x + 30 * P.s - sh.x);
+    // all you can hear: your own heart, and his boots
+    P.beat -= dt; if (P.beat <= 0) { P.beat = .5; penBeat(P, P.crit ? 1.25 : .7); }
+    { const k = Math.floor(sh.ph / Math.PI); if (k !== P.stp) { P.stp = k; sfx('step', .5 + Math.min(.6, P.t * .5)); } }
+    if (d < 34 && !sh.wind) sh.wind = { t: 0, dur: .17, pen: true };
+    if (sh.wind) sh.wind.t += dt;
+    if (d > 7 && P.t < 1.8) return;
+    const off = P.fp.y - CY; if (Math.abs(off) > 30 && Math.random() < L.flip) A.y = -Math.sign(off) * rnd(L.near, L.far);   // (you've gone early: he's seen it)
+    const y = CY + A.y + (Math.random() + Math.random() + Math.random() - 1.5) * 2 * L.slop, spin = rnd(-1, 1) * L.curl;
+    P.T = L.T * rnd(.94, 1.06); const [vx, vy, vz] = penSolve(y, A.z, P.T, spin);
+    sh.wind = null; sh.eye = null; kick(sh, vx, vy, vz, null); b.spin = spin; sh.vx *= .5; sh.vy *= .5; sfx('boom', P.crit ? 1.15 : 1); crowdPlay('gasp', .5);
+    P.stage = 'flight'; P.t = 0; P.kickAt = S.now; ambLevel(.05); P.land = L.tell ? fpLand(P) : null;
+  }
+}
+// the gloves
+function fpTick(dt) {
+  const P = penP() || cam.pP, g = P && P.fp; if (!g || S.phase !== 'pens' && S.now - P.kickAt > 4) return;
+  const iv = inputVec(), L = g.L, keysOn = S.phase === 'pens' || P.live; g.k += dt;
+  if (keysOn && (iv.x || iv.y)) { PTR.mv = false; g.ty -= iv.x * P.s * L.v * dt; g.tz -= iv.y * L.v * dt; }
+  else if (PTR.mv && fpOn()) {
+    const [o, z] = fpAim(PTR.x / W * 2 - 1, 1 - PTR.y / H * 2); g.ty = CY - P.s * o; g.tz = z;
+  }
+  g.ty = clamp(g.ty, CY - FPY, CY + FPY); g.tz = clamp(g.tz, FPZ[0], FPZ[1]);
+  const dy = g.ty - g.y, dz = g.tz - g.z, d = hyp(dy, dz) || 1, v = Math.min(L.v, d * 16), k = Math.min(1, dt * 30);
+  g.vy += (dy / d * v - g.vy) * k; g.vz += (dz / d * v - g.vz) * k; g.y += g.vy * dt; g.z += g.vz * dt;
+  const b = S.ball; if (P.inAt == null && P.kickAt && S.now >= P.kickAt && !b.owner && (b.x - P.gx) * P.s > 2 && Math.abs(b.y - CY) < GW / 2 && b.z < GH) P.inAt = S.now;
+}
+// the body behind them
+function fpBody(P) {
+  const kp = P.keeper, g = P.fp, dy = g.y - kp.y; if (kp.state !== 'run') return;
+  kp.faceTo = gkOut(kp); kp.dvx = 0;
+  if (P.stage === 'result') { kp.dvy = 0; return; }
+  if (P.stage !== 'flight') { kp.dvy = clamp((CY + (g.y - CY) * .3 - kp.y) * 5, -120, 120); return; }
+  const left = P.kickAt + P.T - S.now;
+  if (!P.dvd && left < .24 && Math.abs(dy) > 24) {
+    P.dvd = true; const K = keeperMind(kp), tz = clamp(g.z - BR, 3, 62);
+    K.plan = { kind: 'dive', dir: Math.sign(dy), ty: g.y, tz, arr: S.now + Math.max(.2, left), t: 0, phase: 'load', lt: KD.load * .4, wrong: 0 };
+    kp.ik = { x: kp.x, y: g.y, z: tz, w: 0, ty: g.y, tz };
+  }
+}
+// the ball reaching the gloves: is it theirs?
+function fpHit(P) {
+  const b = S.ball, g = P.fp, L = g.L, kp = P.keeper, X = pX(P, PW - FPX);
+  if (P.fpDone || b.owner || (b.px - X) * P.s > 0 || (b.x - X) * P.s < 0) return false;
+  P.fpDone = true;
+  const u = clamp((X - b.px) / (b.x - b.px || 1), 0, 1), y = lerp(b.py, b.y, u), z = lerp(b.pz, b.z, u), dy = y - g.y, dz = z + BR - g.z, e = Math.hypot(dy / (FPR[0] * L.size), dz / (FPR[1] * L.size));
+  if (e > 1) return false;
+  const sp = hyp(b.vx, b.vy), dir = Math.sign(g.y - kp.y); P.touched = true; g.k = 0; g.hit = { y: dy * -P.s / (FPR[0] * L.size), z: dz / (FPR[1] * L.size) }; g.hit.s = Math.sign(g.hit.y) || 1; cam.shake = Math.max(cam.shake, STILL.matches ? 5 : P.crit ? 10 : 8); P.stop = P.crit ? .15 : .1; sfx('smack', P.crit ? 1.15 : 1);
+  if (Math.abs(g.y - kp.y) > 42) kp.y = g.y - dir * 38;            // (never further from his gloves than his arms are long)
+  kp.x = pX(P, PW - 26); kp.vx = Math.abs(kp.vx) * -P.s;             // (and out in front of his line, so a ball he's holding can't cross it as he lands)
+  b.x = X; b.y = y; b.z = Math.max(0, z); b.intended = null; b.last = kp; b.lastTeam = kp.team.idx; calm(b); kp.kickCD = .4; S.stats.saves++;
+  if (e < L.grab) {
+    b.owner = kp; kp.holding = true; kp.holdT = rnd(.9, 1.5); b.vx = b.vy = b.vz = 0; kp.gotBallAt = S.now; kp.cT = 0; kp.cH = clamp((b.z - 6) / 50, 0, 1); g.got = true; sfx('catch');
+    return true;
+  }
+  // off the edge of them: it goes the way it was already missing them, and the finer the touch the less it comes back out
+  const f = clamp((e - L.grab) / (1 - L.grab), 0, 1), n = hyp(dy, dz) || 1; if (f > .5) P.slow = .5;   // (fingertips: time to see it)
+  b.vx = -P.s * sp * lerp(.24, .12, f); b.vy = b.vy * .35 + dy / n * sp * lerp(.3, .4, f) + (Math.sign(y - CY) || 1) * sp * .16 + rnd(-25, 25); b.vz = Math.max(20, dz / n * sp * .25 + rnd(30, 90));
+  kp.pT = 0; kp.pH = clamp((b.z - 6) / 50, 0, 1); kp.pSide = 1; sfx('parry');
+  return true;
+}
+const fpOn = () => !!(cam.pw > .97 && cam.pP && cam.pP.fp && !cam.pP.cel && GL.cam && !replayOn());
+// you've kept it out: the picture cuts to you getting up and letting everyone know about it
+function fpRoar(P) {
+  const kp = P.keeper, b = S.ball; if (!P.cel) { if (P.t < .7) return; P.cel = { t: 0, on: false, y: kp.y }; if (b.owner === kp) { b.owner = null; kp.holding = false; kp.kickCD = 9; b.vx = -30 * P.s; b.vy = 45; b.vz = 0; } }
+  const C = P.cel; C.t += DT; kp.eye = { x: kp.x - 90 * P.s, y: kp.y - 34 }; C.y = lerp(C.y, kp.y, .12);
+  if (!C.on && kp.state === 'run') { C.on = true; kp.act = { K: HANDS.pen.roar, t: 0, dur: 2.7 }; kp.jvz = 105 * JUMP; }
+}
+function celCam(P) {
+  const C = P.cel, c = GL.cam, k = ease(C.t / 2.6), sh = cam.shake * .1 * rnd(-1, 1), d = lerp(128, 98, k), x = pX(P, PW - 20);
+  c.fov = 38; c.near = 6; c.updateProjectionMatrix(); c.position.set(x - d * P.s, lerp(18, 25, k) + sh, C.y - lerp(62, 34, k) + sh); c.lookAt(x, lerp(29, 37, k), C.y); c.updateMatrixWorld();
+}
+// a big kick: the view closes in on him until he hits it. And a kick back as the ball smacks into your gloves
+const fpClose = P => !P.crit ? 0 : P.stage === 'wait' ? .5 * ease(P.t / P.go) : P.stage === 'go' ? .5 + .5 * ease(P.t / 1.1) : P.kickAt ? 1 - ease((S.now - P.kickAt) / .12) : 0;
+const fpPunch = P => !P.fp.hit || STILL.matches ? 0 : Math.pow(clamp(1 - P.fp.k / .3, 0, 1), 2);
+// your eyes: just inside the goal, the gloves out on the line. Your head goes with the gloves: across the goal a bit, and round towards the side
+// they're on, so the post comes into view as you get to it (and the bar when you reach up). fpProj: where on the screen gloves at (off, z) end up;
+// fpAim: the other way round, so that they're under the mouse. off: to the right of the picture, from the middle of the goal
+const EYE = 44, FPM = (FPZ[0] + FPZ[1]) / 2;
+function fpEye(off, z) {
+  const asp = W / H, th = Math.max(.58 * asp, .74), D = EYE + FPX;
+  return { th, tv: th / asp, x: off * .45, h: 44 + (z - FPM) * .25, yaw: Math.max(0, Math.atan(FPY * .55 / D) - Math.atan(.64 * th)) * off / FPY, pit: (-4 + 8 * (z - FPM) / 30) * Math.PI / 180 };
+}
+function fpProj(off, z) {
+  const E = fpEye(off, z), D = EYE + FPX, a = off - E.x, b = z - E.h, cy = Math.cos(E.yaw), sy = Math.sin(E.yaw), cp = Math.cos(E.pit), sp = Math.sin(E.pit), g = D * cy + a * sy, f = g * cp + b * sp;
+  return [(a * cy - D * sy) / f / E.th, (b * cp - g * sp) / f / E.tv];
+}
+function fpAim(nx, ny) {
+  let off = 0, z = FPM; const find = (lo, hi, up) => { for (let i = 0; i < 13; i++) { const m = (lo + hi) / 2; if (up(m)) lo = m; else hi = m; } return (lo + hi) / 2; };
+  for (let k = 0; k < 2; k++) { off = find(-FPY, FPY, m => fpProj(m, z)[0] < nx); z = find(FPZ[0], FPZ[1], m => fpProj(off, m)[1] < ny); }
+  return [off, z];
+}
+// it's gone in: out you come, looking back over your shoulder at it
+const fpTurn = P => P.inAt == null ? 0 : ease((S.now - P.inAt - .06) / .55);
+function keepCam(P) {
+  const g = P.fp, c = GL.cam, off = (g.y - CY) * -P.s, E = fpEye(off, g.z), t = fpTurn(P), b = S.ball, sh = cam.shake ? rnd(-1, 1) * cam.shake * .3 : 0;
+  if (P.cel) { celCam(P); return; }
+  let o = -EYE, r = E.x, h = E.h, yaw = E.yaw, pit = E.pit;
+  if (t > 0) {
+    const bo = clamp((b.x - P.gx) * -P.s, -GD, 0), br = (b.y - CY) * -P.s, o1 = 104, r1 = br * .35, y1 = Math.atan2(br - r1, bo - o1);
+    o = lerp(o, o1, t); r = lerp(r, r1, t); h = lerp(h, 46, t); yaw = lerp(yaw, y1, t); pit = lerp(pit, Math.atan2(b.z * .5 + 14 - 46, o1 - bo), t);
+  }
+  P.fov = 2 * Math.atan(E.tv * (1 - .07 * fpPunch(P))) * 180 / Math.PI; c.fov = P.fov * (1 - .24 * fpClose(P)); c.near = 6;   // (the gloves keep their own size: it's only him that gets closer)
+  c.updateProjectionMatrix();
+  c.position.set(P.gx - o * P.s, h + sh, CY - r * P.s + sh); const cp = Math.cos(pit);
+  c.lookAt(c.position.x - Math.cos(yaw) * cp * P.s * 400, c.position.y + Math.sin(pit) * 400, c.position.z - Math.sin(yaw) * cp * P.s * 400);
+  c.rotateZ((-off * Math.abs(off) / (FPY * FPY) * .05 + g.vy * P.s * .0001) * (1 - t)); c.updateMatrixWorld();
+}
+// where the shot's going to meet the gloves (shown on Easy)
+function fpLand(P) {
+  const b = S.ball, X = pX(P, PW - FPX), o = { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, spin: b.spin, gf: 1, qd: 0 }; let px = o.x, py = o.y, pz = o.z, t = 0;
+  while ((X - o.x) * P.s > 0 && t < 3) { px = o.x; py = o.y; pz = o.z; ballStep(o, DT); t += DT; }
+  const u = (X - px) / (o.x - px || 1); return { y: lerp(py, o.y, u), z: lerp(pz, o.z, u) + BR, t };
+}
+function drawLand() {
+  const P = penP(), q = P && P.fp && P.land; if (!q || !fpOn() || P.fpDone || P.inAt != null) return;
+  const k = clamp((S.now - P.kickAt) / q.t, 0, 1); if (k >= 1 || S.now < P.kickAt) return;
+  const X = pX(P, PW - FPX), [x, y] = scr(X, q.y, q.z), r = Math.abs(scr(X, q.y + BR, q.z)[0] - x) * lerp(3, 1.15, k);
+  ctx.save(); ctx.globalAlpha = .75 * Math.min(1, k * 6); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.lineWidth = 7; ctx.strokeStyle = PAL.inkDark; ctx.stroke(); ctx.lineWidth = 3.5; ctx.strokeStyle = PAL.ochreGold; ctx.stroke(); ctx.restore();
+}
+// a ball you've held: pulled in towards you
+function fpHold(P) { const g = P.fp, q = ease((g.k - .1) / .45); return [pX(P, PW - FPX - 1 + 13 * q), Math.max(7, g.z + 1.5 - 3 * q), g.y]; }
+// your gloves and arms (gloves.js, modelled in Blender), in a little scene of their own drawn over the picture. One base model: a right hand, mirrored for
+// the left, on bones (three to a finger, two in the thumb, the forearm and the upper arm). Every part has its own colour: see gloveLook
+function gloveLook(p) {
+  const k = p.team.kit.gk, dark = colorDist(k, PAL.inkDark) < 90, pale = colorDist(k, PAL.paperCream) < 90, trim = dark ? PAL.paperCream : PAL.inkDark;
+  return { glove: PAL.paperCream, panel: pale ? PAL.slateMist : k, strip: dark ? PAL.slateMist : PAL.inkDark, strap: dark ? PAL.slateMist : PAL.inkDark, edge: pale ? PAL.slateMist : k, skin: p.skin, sleeve: k, stripe: trim, hem: trim };
+}
+function buildGloves() {
+  const sc = GL.hs = new THREE.Scene(), sun = new THREE.DirectionalLight(PAL.paperCream, 1.7); sc.add(new THREE.HemisphereLight(PAL.paperCream, PAL.turfBase, 1.9)); sun.position.set(-.5, 1.2, .9); sc.add(sun);
+  GL.hc = new THREE.PerspectiveCamera(40, 1, 2, 900);
+  const D = window.TURF_GLOVES, pos = b64a(D.pos, Int16Array), nr = b64a(D.nrm, Int8Array), rg = b64a(D.r, Uint8Array), ix = b64a(D.idx, Uint16Array), si = b64a(D.si, Uint8Array), sw = b64a(D.sw, Uint8Array);
+  const cols = D.reg.map(() => new THREE.Color(PAL.paperCream)), m = new THREE.MeshStandardMaterial({ roughness: .82, metalness: 0 });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uC = { value: cols }; sh.vertexShader = 'attribute float reg;\nflat varying float vReg;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvReg = reg;');
+    sh.fragmentShader = `uniform vec3 uC[${cols.length}];\nflat varying float vReg;\n` + sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb = uC[int(vReg + .5)];');
+  };
+  m.customProgramCacheKey = () => 'gloves';
+  GL.gl = { D, cols, hands: [] };
+  for (const s of [-1, 1]) {
+    const g = new THREE.BufferGeometry(), P = new Float32Array(pos.length), N = new Float32Array(nr.length), I = Array.from(ix);
+    for (let i = 0; i < pos.length; i++) { const f = i % 3 ? 1 : s; P[i] = pos[i] / D.q * f; N[i] = nr[i] / 127 * f; }
+    if (s < 0) for (let i = 0; i < I.length; i += 3) { const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; }      // (mirrored, so the faces turn round)
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('reg', new THREE.BufferAttribute(Float32Array.from(rg), 1));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from(si), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(sw, v => v / 255), 4)); g.setIndex(I);
+    const at = D.bones.map(b => new THREE.Vector3(b[1][0] * s, b[1][1], b[1][2])), bones = at.map(() => new THREE.Bone()), mesh = new THREE.SkinnedMesh(g, m);
+    mesh.bind(new THREE.Skeleton(bones, at.map(v => new THREE.Matrix4().makeTranslation(-v.x, -v.y, -v.z))), new THREE.Matrix4()); mesh.frustumCulled = false; sc.add(mesh);
+    GL.gl.hands.push({ s, mesh, B: bones.map(b => b.matrixWorld), at, H: new THREE.Object3D(), v: null });
+  }
+}
+// bone j of a hand: where its parent has got to, turned by z (across) and curled by c about the finger's own knuckle (its direction at rest is ang)
+function gloveBone(A, j, ang, z, c) {
+  const pa = A.at[GL.gl.D.bones[j][2]], a = A.at[j]; _q.setFromAxisAngle(_p.set(Math.cos(ang), Math.sin(ang), 0), -c); if (z) _q.premultiply(_q2.setFromAxisAngle(_p.set(0, 0, 1), z));
+  A.B[j].multiplyMatrices(A.B[GL.gl.D.bones[j][2]], _m4.compose(_p.set(a.x - pa.x, a.y - pa.y, a.z - pa.z), _q, _one));
+}
+// a length of arm: its bone's at `top`, it runs down to `end` (len at rest), its back turned towards ref
+function gloveArm(M, top, end, len, ref, n) {
+  const y = _u1.subVectors(top, end), l = y.length(); y.divideScalar(l); const z = _u2.copy(ref).addScaledVector(y, -ref.dot(y)).normalize(), x = _u3.crossVectors(y, z);
+  M.makeBasis(x.multiplyScalar(n), y.multiplyScalar(l / len), z.multiplyScalar(n)).setPosition(top);
+}
+const _u1 = new THREE.Vector3(), _u2 = new THREE.Vector3(), _u3 = new THREE.Vector3(), _u4 = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1), _q2 = new THREE.Quaternion();
+const FPS = [17, 13, 9, 9, 9, 20, 16];      // how quickly each part of a hand's pose gets there: across, up, tilt, turn, roll, curl, spread
+function syncGloves() {
+  if (!GL.hs) buildGloves();
+  const P = cam.pP, g = P.fp, c = GL.cam, q = GL.hc, R = GL.gl, k = g.L.size, off = (g.y - CY) * -P.s, now = S.now, out = fpTurn(P);
+  q.position.copy(c.position); q.quaternion.copy(c.quaternion); q.fov = P.fov; q.aspect = c.aspect; q.updateProjectionMatrix();
+  if (R.who !== P.keeper) { R.who = P.keeper; const L = gloveLook(P.keeper); R.D.reg.forEach((r, i) => R.cols[i].set(L[r])); }
+  const fresh = R.g !== g, dt = fresh ? 0 : clamp(now - R.t, 0, .05); R.g = g; R.t = now;
+  const air = P.stage === 'flight' || P.stage === 'result' || P.live, near = clamp(g.vy * -P.s / g.L.v, -1, 1), dv = clamp(off / FPY * .55 + near * .75, -1, 1), hi = ease((g.z - 46) / 16), lo = ease((22 - g.z) / 13);
+  const hit = g.hit, kn = g.k < .05 ? g.k / .05 : Math.pow(clamp(1 - (g.k - .05) / .34, 0, 1), 2), hold = g.got ? ease(g.k / .16) : 0, C = g.got ? fpHold(P) : [pX(P, PW - FPX), Math.max(6, g.z), g.y];
+  for (const A of R.hands) {
+    A.mesh.visible = out <= .35; if (!A.mesh.visible) continue;
+    const s = A.s, ld = dv * s, m = Math.abs(dv), w = air ? 1 : 0, st = hit && !g.got ? (hit.s === s ? 1 : .35) : g.got ? .45 : 0;
+    // the hand on the side he's going to gets there first and stretches; the other comes across underneath it. Together for a high one, scooping for a low one
+    let T = [s * (7.7 + .7 * w - 1.3 * hi) + dv * (ld > 0 ? 3.4 : 1.6), -1.2 + (ld > 0 ? 2.4 : -2.8) * m, -.12 - lo * .75 + hi * .1, -s * .14, -dv * (ld > 0 ? .95 : .62) - s * (.1 - .22 * hi), w ? .06 : .34, w ? 1 : .25];
+    if (hold) T = [s * 7.6, -1, -.1, -s * 1.05, s * .12, .62, .2].map((v, i) => lerp(T[i], v, hold));
+    const V = A.v = fresh || !A.v ? T.slice() : A.v; for (let i = 0; i < 7; i++) V[i] += (T[i] - V[i]) * (1 - Math.exp(-dt * FPS[i] * (ld > 0 || g.got ? 1.5 : 1) * (g.got ? 1.5 : 1)));
+    const idle = air ? 0 : 1, bx = Math.sin(now * 2.1 + s) * .35 * idle, by = Math.sin(now * 4.3 + s * .6) * .5 * idle, push = kn * st, H = A.H;
+    H.position.set(C[0] + P.s * (push * 9 - (ld > 0 ? m * 3 : 0)), C[1] + (V[1] + by) * k + (hit ? hit.z * push * 3 : 0) - out * 60, C[2] - P.s * ((V[0] + bx) * k + (hit ? hit.y * push * 4 : 0)));
+    H.quaternion.copy(c.quaternion); H.quaternion.multiply(_q.setFromEuler(_eu.set(V[2] + push * .85, V[3], V[4] - (hit ? hit.y * push * .5 : 0), 'ZXY'))); H.scale.setScalar(k); H.updateMatrix(); A.B[0].copy(H.matrix);
+    for (let i = 0; i < 4; i++) {
+      const cu = V[5] + idle * .1 * Math.sin(now * 3.1 + i * .9 + s) - push * .5, j = 1 + i * 3, a = R.D.splay[i] * s, c2 = Math.max(-.12, cu);
+      gloveBone(A, j, a, s * -(i - 1.5) * (.05 + .1 * V[6] - .113), cu * .85); gloveBone(A, j + 1, a, 0, c2 * 1.05); gloveBone(A, j + 2, a, 0, c2 * .75);
+    }
+    gloveBone(A, 13, R.D.thumb * s, s * (.12 * V[6] - .1), V[5] * .5 - push * .2); gloveBone(A, 14, R.D.thumb * s, 0, V[5] * .7);
+    // the arm: shoulder just under the picture, elbow out to the side and down
+    _a.copy(A.at[15]).applyMatrix4(H.matrix); _b.set(s * 17 + off * .04, -31, 1).applyMatrix4(c.matrixWorld);
+    _c.subVectors(_a, _b); const d = _c.length(), sc = Math.max(1, d / 60), l1 = 31 * sc, l2 = 30 * sc, p = clamp((l1 * l1 + d * d - l2 * l2) / (2 * d), -l1, l1), e = Math.sqrt(Math.max(0, l1 * l1 - p * p)); _c.divideScalar(d);
+    _p.set(s * .9, -1, .1).transformDirection(c.matrixWorld); _p.addScaledVector(_c, -_p.dot(_c)).normalize(); const E = _u4.copy(_b).addScaledVector(_c, p).addScaledVector(_p, e);
+    _c.set(0, 0, 1).transformDirection(c.matrixWorld); gloveArm(A.B[16], E, _b, 31, _c, k); _p.set(0, 0, .8).applyQuaternion(H.quaternion); gloveArm(A.B[15], _a, E, 30, _c.add(_p), k);
+  }
+}
+// ----- your penalty -----
+// One button. The target swings from side to side along the ground, past both posts. Press: it stops there. Hold: it climbs, and shakes more the
+// higher it goes. Let go: he runs up and hits it exactly there, no luck added. A quick tap in the middle is a chip down the centre.
+// On Easy the keeper leans the way he's going to go. On Normal and Hard he moves about just as much, but it means nothing.
+// He remembers where you've been putting them, and you haven't got all day: when the time's up it's taken wherever the target is.
+// A kick that decides it (crit): the target won't keep time, your heart's going and the edges of the picture close in with it.
+const PEN = {
+  amp: GW / 2 + 20, low: BR + 3, top: 106, rise: 74, tap: .17, mid: 28,
+  //        swing: how fast the target goes   shake: how far it shakes at the bar   hint: does his lean mean anything   stay: how often he stands still
+  //        late: how long after the kick he goes   err: how far short of a ball in the corner he comes, at worst
+  //        learn: how much he goes by where you've put the others   read: how often he sees it in your run-up   time: how long you've got   odd: how uneven the target is on a big kick
+  easy:   { swing: 1.35, shake: 5,  hint: true,  stay: .22, late: .1, err: 70, learn: .15, read: 0, time: 6, odd: .2 },
+  normal: { swing: 2.1, shake: 8,  hint: false, stay: .2, late: .07, err: 50, learn: .75, read: .08, time: 4, odd: .3 },
+  hard:   { swing: 2.6, shake: 13, hint: false, stay: .2, late: .04, err: 38, learn: .85, read: .15, time: 3.5, odd: .4 }
+};
+const PTR = { down: false, hit: false, x: 0, y: 0, mv: false };   // (mv: the mouse is what's being used, not the keys)
+const penBtn = () => PTR.hit || hit('shoot') || hit('pass') || hit('chip') || !!pressed.Space, penHeld = () => PTR.down || down('shoot') || down('pass') || down('chip') || !!keys.Space;
+const penMine = () => S.phase === 'pens' && S.pens && S.pens.humanShoots && S.pens.stage !== 'done' ? S.pens : null;
+// would this kick finish it, one way or the other?
+function penCrit(P) { if (P.match) return S.clock > S.matchLen * .85 && Math.abs(S.teams[0].score - S.teams[1].score) < 2; return [true, false].some(g => { const k = P.kicks.map(a => a.slice()); k[P.shootT].push(g); return pensWinner(k) >= 0; }); }
+// where you've been putting them in this game, the latest counting most: left, middle, right as the keeper's numbers go (-1, 0, 1)
+const penMem = () => S.penM && S.penM.of === S.teams ? S.penM : (S.penM = { of: S.teams, w: [0, 0, 0] });
+function penNote(P) { const w = penMem().w, d = (P.tgt.y - CY) * P.s; for (let i = 0; i < 3; i++) w[i] *= .65; w[Math.abs(d) < 30 ? 1 : d < 0 ? 0 : 2]++; }
+function penPick(P) {
+  const L = P.L, w = penMem().w, n = w[0] + w[1] + w[2], k = L.learn * Math.min(1, n), b = [(1 - L.stay) / 2, L.stay, (1 - L.stay) / 2]; let r = Math.random();
+  for (let i = 0; i < 3; i++) { r -= b[i] * (1 - k) + (n ? w[i] / n * k : 0); if (r < 0) return (i - 1) * P.s; }
+  return P.s;
+}
+// what's riding on it
+function penStake(P) {
+  if (P.match) return 'BIG PENALTY!'; const w = g => { const k = P.kicks.map(a => a.slice()); k[P.shootT].push(g); return pensWinner(k); };
+  return w(true) === P.shootT ? 'SCORE TO WIN IT!' : w(false) >= 0 ? 'SCORE OR YOU\'RE OUT!' : 'BIG PENALTY!';
+}
+const penBeat = (P, v) => { sfx('heart', v); P.th = S.now; };
+const penThump = P => P && P.crit && P.th != null ? Math.max(0, 1 - Math.abs(S.now - P.th) / .3) : 0;
+function penStart(P) {
+  const sh = P.shooter, st = sh.st || {}, sd = (st.foot === 'L' ? 1 : -1) * P.s, L = PEN[S.diff] || PEN.normal;
+  P.L = L; P.sd = sd; P.stage = 'setup'; P.mx = pX(P, PW - SPOT - 62); P.my = CY + sd * 30; P.crit = penCrit(P); P.slow = 0; P.beat = 0; P.hold = 0; P.chip = false; P.why = ''; P.kd = null; P.ir = 0; P.th = null; P.odd = rnd(0, TAU); P.turn = rnd(.7, 1.4); P.tick = 3;
+  if (P.crit && !S.demo) toast(penStake(P));
+  // a good finisher gets a slower target, a cool one a steadier hand; a kick that decides it is harder on everyone
+  const n = P.match ? 0 : P.kicks[P.shootT].length, pr = 1 + .05 * Math.min(4, n) + (P.crit ? .04 : 0);
+  P.w = TAU / 2.75 * L.swing * lerp(1.14, .86, (st.fin || 60) / 99) * pr; P.sk = L.shake * lerp(1.4, .65, (st.cmp || 60) / 99) * pr;
+  P.ph = Math.random() < .5 ? 0 : Math.PI; P.tgt = { y: CY, z: PEN.low }; P.seen = 0; P.tell = null;
+  placePlayer(sh, pX(P, PW - SPOT - 13), CY + sd * 2, P.s > 0 ? 0 : Math.PI); sh.plw = 1; P.keeper.pl = 0;
+}
+// the keeper's lean. Every couple of seconds he makes up his mind again
+function penTell(P, dt) {
+  const kp = P.keeper, L = P.L; let T = P.tell;
+  if ((!T || T.t > 2.3) && P.stage === 'aim') { const side = penPick(P), any = Math.floor(Math.random() * 3) - 1; T = P.tell = { t: 0, side, show: L.hint ? side : any }; }
+  if (!T) return; T.t += dt;
+  const up = ease((T.t - .2) / .3) * (1 - ease((T.t - 1.25) / .35)), on = P.stage === 'aim' || P.stage === 'hold' || P.stage === 'run';
+  kp.pl = lerp(kp.pl || 0, on ? T.show * up : 0, Math.min(1, 12 * dt));
+  if (kp.state === 'run' && on) { kp.dvy = clamp((CY + kp.pl * 9 - kp.y) * 5, -60, 60); if (!T.show && T.t > .4 && T.t < 1) kp.dvy += 26 * Math.sin(T.t * 16); }
+}
+// he goes: to where he reads it if he's chosen the right side, as far as he can get
+function penDive(P) {
+  const kp = P.keeper, G = P.tgt, dy = G.y - CY, side = P.tell ? P.tell.side : 0, L = P.L, K = keeperMind(kp), far = Math.abs(dy) > 30; if (kp.state !== 'run') return;
+  const arr = Math.min(P.kickAt + P.T, S.now + .38);   // (he dives at a dive's pace, even when it's only a chip)
+  if (side && !P.stood) {
+    // the further into the corner, and the higher, the further short he can come
+    const same = Math.sign(dy) === side && far, cor = clamp((Math.abs(dy) - 45) / 45, 0, 1), up = clamp((G.z - 24) / 30, 0, 1), short = Math.random() * L.err * (cor * .75 + up * .55);
+    const ty = same ? G.y - side * short : CY + side * rnd(62, 84), tz = clamp(same ? (G.z - BR) - short * up * .5 : rnd(10, 34), 3, 62);
+    K.plan = { kind: 'dive', dir: side, ty, tz, arr: Math.max(arr, S.now + .2), t: 0, phase: 'load', lt: KD.load * .4, wrong: 0 };
+  } else if (far && P.T < .6) { P.stood = true; K.plan = { kind: 'dive', dir: Math.sign(dy), ty: CY + Math.sign(dy) * Math.min(Math.abs(dy), rnd(34, 58)), tz: clamp(G.z - BR, 3, 62), arr: Math.max(arr, S.now + .2), t: 0, phase: 'load', lt: KD.load * .4, wrong: 0 }; }   // (he stayed put and has only his reactions: he can't get to the corners)
+  else { kp.setW = 1; K.plan = { kind: Math.abs(dy) > 14 ? 'step' : 'stand', dir: Math.sign(dy) || 1, ty: G.y, tz: G.z - BR, arr, t: 0, wrong: 0 }; }
+  kp.ik = { x: kp.x, y: K.plan.ty, z: K.plan.tz, w: 0, ty: K.plan.ty, tz: K.plan.tz };
+}
+// the kick that sends the ball exactly through (y, z) on the goal line, T seconds from now
+function penSolve(y, z, T, spin = 0) {
+  const b = S.ball, z0 = Math.max(1, b.z), gx = S.pens ? S.pens.gx : PW, s = Math.sign(gx - b.x), D = gx - b.x; let vx = D / T, vy = (y - b.y) / T, vz = (z - z0 + .5 * GRAV * T * T) / T;
+  for (let i = 0; i < 7; i++) {
+    const o = { x: b.x, y: b.y, z: z0, vx, vy, vz, spin, gf: 1, qd: 0 }; let t = 0, px = o.x, py = o.y, pz = o.z;
+    while ((gx - o.x) * s > 0 && t < 3) { px = o.x; py = o.y; pz = o.z; ballStep(o, DT); t += DT; }
+    const u = (gx - px) / (o.x - px || 1); t += (u - 1) * DT; vy += (y - lerp(py, o.y, u)) / t; vz += (z - lerp(pz, o.z, u)) / t;
+  }
+  return [vx, vy, vz];
+}
+// that's where it's going: off he runs
+function penSet(P) { const sh = P.shooter; P.T = P.chip ? .95 : SPOT / (840 + ((sh.st && sh.st.pow || 65) - 65) * 2.4); P.stage = 'run'; P.t = 0; sh.act = null; sfx('tick', .7); }
+function penShoot(P, dt) {
+  const sh = P.shooter, b = S.ball, G = P.tgt, btn = penBtn();
+  if (P.kd != null && S.now >= P.kd) { P.kd = null; penDive(P); }
+  if (P.stage === 'setup') {
+    // puts it on the spot, then walks back to his mark without taking his eyes off the goal
+    sh.plw = P.t < .3 ? 1 : Math.max(0, 1 - (P.t - .3) / .28); sh.faceTo = Math.atan2(CY - sh.y, P.gx - sh.x);
+    if (P.t > .55) { const dx = P.mx - sh.x, dy = P.my - sh.y, d = hyp(dx, dy), v = Math.min(78, d * 6); if (d > 2) { sh.dvx = dx / d * v; sh.dvy = dy / d * v; } }
+    if (P.t > .55 && hyp(P.mx - sh.x, P.my - sh.y) < 4 || P.t > 2.2 || btn && P.t > .15) {
+      sh.plw = 0; sh.x = P.mx; sh.y = P.my; sh.vx = sh.vy = 0; P.stage = 'aim'; P.t = 0; sfx('whistle', 1); if (S.ref) S.ref.re = { k: 'whistle', t: 0, dur: .8 };
+      sh.act = { K: HANDS.pen.breath, t: 0, dur: 1.9 };
+    }
+    return;
+  }
+  if (P.stage === 'aim' || P.stage === 'hold') {
+    sh.faceTo = Math.atan2(b.y - sh.y, b.x - sh.x); sh.eye = { x: P.gx, y: G.y };
+    if (P.crit) { P.beat -= dt; if (P.beat <= 0) { const q = P.stage === 'hold' ? 1 : clamp(P.t / P.L.time, 0, 1); P.beat = lerp(.8, .42, q); penBeat(P, lerp(.9, 1.3, q)); } }
+  }
+  if (P.stage === 'aim') {
+    let w = P.w;
+    if (P.crit) {   // it speeds up and slows down, and now and then turns back early
+      w *= 1 + P.L.odd * Math.sin(P.t * 4.1 + P.odd); P.turn -= dt;
+      if (P.turn <= 0) { P.turn = rnd(.6, 1.5); if (P.L.odd > .25 && Math.abs(Math.sin(P.ph)) < .75) P.ph = Math.PI - P.ph; }
+    }
+    P.ph += w * dt; P.seen = Math.min(1, P.seen + dt * 5);
+    G.y = CY + PEN.amp * Math.asin(.95 * Math.sin(P.ph)) / Math.asin(.95); G.z = PEN.low;
+    if (btn && P.t > .1) { P.lockY = G.y; P.stage = 'hold'; P.t = 0; P.hold = 0; ambLevel(.012); sfx('tick'); }
+    else if (P.t > P.L.time) { P.lockY = G.y; penSet(P); }      // (time's up: along the ground, wherever it's got to)
+    else if (P.L.time - P.t < P.tick * .5) { P.tick--; sfx('tick', .6); }
+  } else if (P.stage === 'hold') {
+    const held = penHeld();
+    if (held) P.hold += dt;
+    const h = Math.max(0, P.hold - PEN.tap), z = PEN.low + PEN.rise * h, a = P.sk * Math.pow(clamp((z - 12) / (GH - 12), 0, 1.3), 1.3);
+    G.y = P.lockY + a * (.65 * Math.sin(P.t * 11.3) + .35 * Math.sin(P.t * 19.1 + 1)); G.z = Math.max(PEN.low, z + a * .7 * Math.sin(P.t * 14.7 + 2) * ease(h / .2));
+    if (!held || z >= PEN.top) {
+      P.chip = P.hold < PEN.tap && Math.abs(P.lockY - CY) < PEN.mid; if (P.chip) G.z = 30 + BR;
+      penSet(P);
+    }
+  } else if (P.stage === 'run') {
+    const tx = b.x - 9 * P.s, ty = b.y + P.sd * 7, dx = tx - sh.x, dy = ty - sh.y, d = hyp(dx, dy) || 1, v = Math.min(172, 70 + P.t * 330);
+    sh.dvx = dx / d * v; sh.dvy = dy / d * v; sh.faceTo = Math.atan2(b.y - sh.y, b.x + 30 * P.s - sh.x);
+    if (d < 34 && !sh.wind) sh.wind = { t: 0, dur: .17, pen: true };
+    if (sh.wind) sh.wind.t += dt;
+    if (d < 15 && !P.slowed) { P.slowed = true; P.slow = .3; }     // (for a blink, everything slows down)
+    if (d < 7 || P.t > 1.6) {
+      const [vx, vy, vz] = penSolve(G.y, Math.max(1, G.z - BR), P.T);
+      sh.wind = null; sh.eye = null; kick(sh, vx, vy, vz, null); sh.vx *= .5; sh.vy *= .5; sfx(P.chip ? 'chip' : 'shot'); P.slowed = false;
+      if (P.tell && Math.random() < P.L.read) P.tell.side = Math.abs(G.y - CY) > 30 ? Math.sign(G.y - CY) : 0;   // (he's read it)
+      penNote(P); P.stage = 'flight'; P.t = 0; P.kickAt = S.now; P.kd = S.now + (P.tell && P.tell.side ? P.L.late * rnd(.6, 1.4) : P.L.late * .5); P.stood = false; ambLevel(.05);
+    }
+  }
+}
+// what it's called: off the frame, over or wide
+function penWhy() { const b = S.ball, P = penP() || {}; if (b.frameAt >= P.kickAt) return b.frameZ > GH - 9 ? 'BAR!' : 'POST!'; if (P.humanShoots) return P.tgt.z - BR > GH - BR * .5 ? 'OVER!' : 'WIDE!'; return b.z > GH - BR ? 'OVER!' : 'WIDE!'; }
+// afterwards: back to his team-mates with his arms up, or his hands on his head
+function penAfter(P) {
+  const sh = P.shooter; if (sh.state !== 'run') return;
+  if (P.res === 'goal') { if (P.t > .25) { const d = CX - sh.x, y = CY + P.sd * 95 - sh.y, l = hyp(d, y) || 1; sh.dvx = d / l * 150; sh.dvy = y / l * 150; sh.faceTo = null; } }
+  else if (P.t > .15 && P.t < 1.6) { sh.dvx = 26; sh.faceTo = 0; }
+}
+// behind the shooter, low, the goal filling the picture
+function penCam(P) {
+  if (P.fp) { keepCam(P); return; }
+  const inn = P.stage === 'setup' ? 1 - ease(P.t / 1.3) : 0, go = P.stage === 'flight' || P.stage === 'result' ? ease((S.now - P.kickAt) / 1.1) : 0, asp = W / H;
+  cam.pt = lerp(cam.pt || 0, P.stage === 'hold' || P.stage === 'run' ? 1 : 0, .06);
+  const x = pX(P, PW - SPOT - 345 - 80 * inn + 110 * go), z = 78 + 26 * inn - 10 * go, y = CY - P.sd * 16;
+  const fov = clamp(2 * Math.atan(Math.tan(11.2 * Math.PI / 180) * Math.max(1, 1.42 / asp)) * 180 / Math.PI - cam.pt * 1.3 - penThump(P) * .22, 13, 50);
+  if (Math.abs(GL.cam.fov - fov) > .001) { GL.cam.fov = fov; GL.cam.updateProjectionMatrix(); }
+  const sx = cam.shake ? rnd(-1, 1) * cam.shake * .5 : 0; GL.cam.position.set(x, z + sx, y + sx); GL.cam.lookAt(P.gx, lerp(1, 24, go), CY + sx);
+}
+// how much of the picture is that view: all of it till your kick's settled, then it swings back up to the usual one
+function penView() {
+  if (cam.fix) return 0;
+  const P = penMine() || (S.phase === 'pens' && S.pens && S.pens.fp && S.pens.stage !== 'done' ? S.pens : null); if (P) { cam.pP = P; cam.ph = S.now + 9; return cam.pw = 1; }
+  if (S.phase === 'pens' || !cam.pw || !cam.pP || !cam.pP.match || !['play', 'goal', 'restart'].includes(S.phase)) return cam.pw = 0;
+  return cam.pw = clamp(1 - (S.now - cam.ph) / (cam.pd || .8), 0, 1);
+}
+// a big kick: everything outside a ring round the middle goes dark, and it tightens with every heartbeat
+const STILL = matchMedia('(prefers-reduced-motion: reduce)');
+function drawPressure() {
+  const P = penP(); if (!P || !P.crit || S.demo || !(P.humanShoots || P.humanKeeps)) return;
+  P.ir = lerp(P.ir || 0, ['aim', 'hold', 'run', 'wait', 'go'].includes(P.stage) ? 1 : 0, .09); if (P.ir < .01 || replayOn()) return;
+  const th = STILL.matches ? 0 : penThump(P), k = lerp(.8, P.humanKeeps ? .55 : .47, P.ir) - .03 * th;
+  ctx.save(); ctx.fillStyle = PAL.inkDark;
+  for (const [g, a] of [[0, .4], [.055, .45], [.11, .55]]) { ctx.globalAlpha = a * P.ir; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.ellipse(W / 2, H / 2, W * (k + g), H * (k + g), 0, 0, TAU); ctx.fill('evenodd'); }
+  ctx.restore();
+}
+function drawPenTarget() {
+  const P = penMine(); if (!P || !['aim', 'hold', 'run'].includes(P.stage)) return;
+  const G = P.tgt, b = S.ball, z = P.chip ? PEN.low : G.z, [x, y] = scr(P.gx, G.y, z), r = Math.abs(scr(P.gx, G.y + 10.5, z)[0] - x) * (1 + .16 * penThump(P)), al = P.stage === 'run' ? 1 - ease(P.t / .35) * .55 : P.seen;
+  // red: it'd hit the frame or miss
+  const bad = Math.abs(G.y - CY) > GW / 2 - BR - 2 || z > GH - BR - 2, col = bad ? PAL.kitVermilion : PAL.ochreGold;
+  ctx.save(); ctx.globalAlpha = al; ctx.lineJoin = 'round';
+  if (P.stage !== 'run') {   // a flat arrow on the grass from the ball towards it
+    const a = Math.atan2(G.y - b.y, P.gx - b.x), c = Math.cos(a), n = Math.sin(a), q = (u, v) => scr(b.x + c * u - n * v, b.y + n * u + c * v, .6), pts = [q(16, -2.2), q(66, -2.2), q(66, -6.5), q(88, 0), q(66, 6.5), q(66, 2.2), q(16, 2.2)];
+    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.lineWidth = 4; ctx.strokeStyle = PAL.inkDark; ctx.stroke(); ctx.fillStyle = col; ctx.fill();
+  }
+  const disc = (k, c) => { ctx.beginPath(); ctx.arc(x, y, r * k, 0, TAU); ctx.fillStyle = c; ctx.fill(); };
+  if (P.stage === 'aim') {   // round the outside: how long you've got
+    const q = clamp(1 - P.t / P.L.time, 0, 1); disc(1.62, PAL.inkDark); ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r * 1.5, -Math.PI / 2, -Math.PI / 2 + TAU * q); ctx.closePath(); ctx.fillStyle = q < .3 ? PAL.kitVermilion : PAL.paperCream; ctx.fill();
+  }
+  disc(1.16, PAL.inkDark); disc(1, col); disc(.68, PAL.paperCream); disc(.36, PAL.inkDark);
+  ctx.restore();
 }
 function updatePensHud() {
   const P = S.pens; if (!P) return;
@@ -3370,7 +4111,7 @@ function setCamMode(m) {
   const C = camSet(); CAM3.el = C.el * Math.PI / 180; CAM3.fov = C.fov || 34; cam.d = null; cam.lean = 0; cam.snap = true;
 }
 const UPV = new THREE.Vector3(0, 1, 0), ZV = new THREE.Vector3(0, 0, 1);
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _p = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _p = new THREE.Vector3(), _eu = new THREE.Euler();
 const BL = new THREE.Vector3(), BU = new THREE.Vector3(), BF = new THREE.Vector3(), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _col = new THREE.Color();
 const DUM = new THREE.Object3D(), _bu = new THREE.Vector3();
 const g3 = (a, out) => out.set(a[0], a[2], a[1]);
@@ -3971,6 +4712,9 @@ function scaledRig(p, R) {
 }
 const BONES = ['torso', 'head', 'uarmR', 'farmR', 'uarmL', 'farmL', 'thighR', 'shinR', 'footR', 'thighL', 'shinL', 'footL', 'chest'];
 const MD = {}, PMAT = new THREE.MeshStandardMaterial({ roughness: .82, metalness: 0 }), X = new THREE.Object3D();
+// people's light off the grass: just as bright but nearly neutral (full green looks like a stain on a pale shirt or fair hair)
+const SOFT = THREE.ShaderChunk.lights_pars_begin.replace('mix( hemiLight.groundColor,', 'mix( mix( hemiLight.groundColor, vec3( 1.05, 1.0, .9 ) * dot( hemiLight.groundColor, vec3( .2126, .7152, .0722 ) ), .85 ),');
+PMAT.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_pars_begin>', SOFT); };
 const b64a = (s, T) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new T(u.buffer); };
 const _y = new THREE.Vector3(), _z = new THREE.Vector3(), _x = new THREE.Vector3(), _yr = new THREE.Vector3(), _zr = new THREE.Vector3(), _bq = new THREE.Quaternion();
 // a bone's frame (origin, then its x, y, z axes, all in game axes, times the height scale) as a matrix in scene axes
@@ -4001,7 +4745,7 @@ function modelInit() {
   const M = window.TURF_MODEL, q = 1 / M.q, g = new THREE.BufferGeometry();
   const geo = (D, skin) => {
     const pos = b64a(D.pos, Int16Array), nr = b64a(D.nrm, Int8Array), P = new Float32Array(pos.length), N = new Float32Array(nr.length);
-    for (let i = 0; i < pos.length; i++) { P[i] = pos[i] * q; N[i] = nr[i] / 127; }
+    for (let i = 0; i < pos.length; i++) { P[i] = pos[i] * q; N[i] = -nr[i] / 127; }   // (model.js has them pointing inwards)
     const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.BufferAttribute(N, 3));
     G.setIndex(new THREE.BufferAttribute(b64a(D.idx, Uint16Array), 1));
     if (skin) {
@@ -4011,7 +4755,7 @@ function modelInit() {
       for (let i = 0; i < sw.length; i += 4) { const t = sw[i] + sw[i + 1] + sw[i + 2] + sw[i + 3] || 1; for (let k = 0; k < 4; k++) W[i + k] = sw[i + k] / t; }
       const rg = b64a(D.reg, Uint8Array), RG = new Float32Array(rg.length); for (let i = 0; i < rg.length; i++) RG[i] = rg[i];
       G.setAttribute('uv', new THREE.BufferAttribute(U, 2)); G.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from(si), 4));
-      G.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4)); G.setAttribute('reg', new THREE.BufferAttribute(RG, 1));
+      G.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4)); G.setAttribute('reg', new THREE.BufferAttribute(RG, 1)); G.setAttribute('cut', new THREE.BufferAttribute(Float32Array.from(b64a(D.cut, Int8Array), v => v / 16), 2));
     }
     return G;
   };
@@ -4031,15 +4775,17 @@ function modelInit() {
 }
 // the kit colours, by region of the model (the shirt itself comes from its texture: pattern and number)
 function kitMaterial(st) {
-  const cols = Array.from({ length: 22 }, () => new THREE.Color(PAL.paperCream));
+  const cols = Array.from({ length: 26 }, () => new THREE.Color(PAL.paperCream));
   const m = new THREE.MeshStandardMaterial({ map: st.t, roughness: .82, metalness: 0 });
   m.onBeforeCompile = sh => {
     sh.uniforms.uC = { value: cols };
-    sh.vertexShader = 'attribute float reg;\nflat varying float vReg;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvReg = reg;');
-    sh.fragmentShader = 'uniform vec3 uC[22];\nflat varying float vReg;\n' + sh.fragmentShader.replace('#include <map_fragment>',
-      'int rg = int(vReg + .5);\n#ifdef USE_MAP\nif (rg == ' + MD.reg.shirt + ') diffuseColor.rgb = texture2D(map, vMapUv).rgb; else diffuseColor.rgb = uC[rg];\n#else\ndiffuseColor.rgb = uC[rg];\n#endif');
+    sh.vertexShader = 'attribute float reg;\nattribute vec2 cut;\nflat varying float vReg;\nvarying vec2 vCut;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvReg = reg; vCut = cut;');
+    // (skin that's under the kit is coloured like the kit, with the edge exactly where the sleeve, the shorts or the sock ends: see tidy.py)
+    const g = MD.reg, under = `if (rg == ${g.armskin}) rg = vCut.y > 0.0 ? ${g.hand} : vCut.x > 0.0 ? ${g.ushirt} : rg; else if (rg == ${g.body}) { if (vCut.x > 0.0) rg = ${g.ushirt}; } else if (rg == ${g.ushorts} || rg == ${g.usocks}) { if (vCut.x <= 0.0) rg = ${g.body}; }\n`;
+    sh.fragmentShader = 'uniform vec3 uC[26];\nflat varying float vReg;\nvarying vec2 vCut;\n' + sh.fragmentShader.replace('#include <lights_pars_begin>', SOFT).replace('#include <map_fragment>',
+      'int rg = int(vReg + .5);\n' + under + '#ifdef USE_MAP\nif (rg == ' + MD.reg.shirt + ' || rg == ' + MD.reg.ushirt + ') diffuseColor.rgb = texture2D(map, vMapUv).rgb; else diffuseColor.rgb = uC[rg];\n#else\ndiffuseColor.rgb = uC[rg];\n#endif');
   };
-  m.customProgramCacheKey = () => 'player-kit-2';
+  m.customProgramCacheKey = () => 'player-kit-5';
   return { m, cols };
 }
 function makeModel(p) {
@@ -4049,6 +4795,7 @@ function makeModel(p) {
   const set = (r, c) => C[r].set(c);
   set(G.body, p.skin); set(G.collar, gk ? PAL.inkDark : k.trim); set(G.cuff, gk ? shirtC : k.trim); set(G.shorts, gk ? PAL.inkDark : k.shorts);
   set(G.socks, gk ? k.gk : k.socks); set(G.sband, gk ? PAL.inkDark : k.trim); set(G.boots, PAL.inkDark); set(G.sole, PAL.inkDark);
+  set(G.ushirt, shirtC); set(G.ushorts, gk ? PAL.inkDark : k.shorts); set(G.usocks, gk ? k.gk : k.socks);   // (the skin under the kit: tidy.py)
   set(G.armskin, gk ? shirtC : p.skin); set(G.hand, gk ? PAL.paperCream : p.skin);
   const mesh = new THREE.SkinnedMesh(MD.geo, K.m), bones = BONES.map(() => new THREE.Bone());
   mesh.bind(new THREE.Skeleton(bones, MD.inv.map(m => m.clone())), new THREE.Matrix4());
@@ -4056,9 +4803,9 @@ function makeModel(p) {
   return { mesh, bones, st, shirtM: K.m, gk, hs: p.hs % MD.hair.length, hair: new THREE.Color(p.hair) };
 }
 const _fr = BONES.map(() => new THREE.Matrix4()), _hm = new THREE.Matrix4();
-function syncModel(p, md) {
+function syncModel(p, md, rec) {
   if (!p.rig) body(p, 0);
-  const V = S.ball && S.ball.vis, U = S.rise, R = scaledRig(p, V && V.o === p && V.rig || U && U.p === p && U.rig || p.rig);
+  const V = S.ball && S.ball.vis, U = S.rise, R = scaledRig(p, rec || V && V.o === p && V.rig || U && U.p === p && U.rig || p.rig);
   boneFrames(R, R.s, _fr);
   for (let i = 0; i < BONES.length; i++) md.bones[i].matrixWorld.copy(_fr[i]);
   // hair rides on the head bone
@@ -4067,14 +4814,16 @@ function syncModel(p, md) {
 function syncPlayers() {
   const seen = new Set();
   if (MD.hairM) for (const H of MD.hairM) H.count = 0;
-  for (const p of S.players.concat(S.gone, S.ref || [])) { let md = GL.models.get(p); if (!md) { md = makeModel(p); GL.models.set(p, md); } syncModel(p, md); seen.add(p); }
+  const rp = replayOn(), me = fpOn() ? cam.pP.keeper : null, one = (p, rec) => { if (p === me) { const m = GL.models.get(p); if (m) m.mesh.visible = false; seen.add(p); return; } let md = GL.models.get(p); if (!md) { md = makeModel(p); GL.models.set(p, md); } md.mesh.visible = true; syncModel(p, md, rec); seen.add(p); };
+  if (rp) { for (let i = 0; i < REC.M; i++) { const p = i < 22 ? REC.who[i] : REC.ref; if (p) one(p, recRig(i)); } for (const p of S.gone) if (!seen.has(p) && GL.models.has(p)) { GL.models.get(p).mesh.visible = false; seen.add(p); } }
+  else for (const p of S.players.concat(S.gone, S.ref || [])) one(p);
   for (const [p, md] of GL.models) if (!seen.has(p)) { GL.scene.remove(md.mesh); md.mesh.skeleton.dispose(); md.st.t.dispose(); md.shirtM.dispose(); GL.models.delete(p); }
   if (MD.hairM) for (const H of MD.hairM) { H.instanceMatrix.needsUpdate = true; if (H.instanceColor) H.instanceColor.needsUpdate = true; }
 }
 // the card in the ref's hand, and the notebook. (A bit bigger than real ones, so they can be seen)
 function syncCard() {
   const W = S.ref, M = GL.card || (GL.card = ['y', 'r', 'n'].reduce((o, k) => { const m = o[k] = new THREE.Mesh(k === 'n' ? new THREE.BoxGeometry(4, 5.4, .7) : new THREE.BoxGeometry(5, 7, .35), k === 'n' ? mat(PAL.paperCream, 'l') : new THREE.MeshBasicMaterial({ color: k === 'y' ? PAL.ochreGold : PAL.kitVermilion })); m.castShadow = true; m.visible = false; GL.scene.add(m); return o; }, {}));
-  const on = W && W.rig && (W.book ? 'n' : W.card); for (const k in M) M[k].visible = k === on; if (!on) return;
+  const on = !replayOn() && W && W.rig && (W.book ? 'n' : W.card); for (const k in M) M[k].visible = k === on; if (!on) return;
   const R = scaledRig(W, W.rig), A = R.arms[on === 'n' ? 1 : 0], d = vN(sub(A.hand, A.el));
   if (on === 'n') { _y.set(-R.f2[0] * .5, .85, -R.f2[1] * .5).normalize(); _z.set(-R.f2[0], .2, -R.f2[1]); _a.set(A.hand[0] + R.f2[0] * 1.5, A.hand[2] + 2.2, A.hand[1] + R.f2[1] * 1.5); }
   // (held up to the player, turned a little to the camera)
@@ -4083,17 +4832,19 @@ function syncCard() {
   const m = M[on]; m.quaternion.setFromRotationMatrix(_hm.makeBasis(_x, _y, _z)); m.position.copy(_a);
 }
 function syncBall() {
-  const b = seenBall(), m = GL.ball, L = GL.lastBall;
-  m.position.set(b.x, b.z + BR, b.y);
+  const rp = replayOn(), B = REC.B, b = rp ? { x: lerp(B[rp.at[0] * 3], B[rp.at[1] * 3], rp.at[2]), y: lerp(B[rp.at[0] * 3 + 1], B[rp.at[1] * 3 + 1], rp.at[2]), z: lerp(B[rp.at[0] * 3 + 2], B[rp.at[1] * 3 + 2], rp.at[2]) } : seenBall(), m = GL.ball, L = GL.lastBall;
+  m.position.set(b.x, b.z + BR, b.y); const F = fpOn() ? cam.pP : null;
   // in a player's hands: drawn where his (taller or shorter) hands are
   const o = b.owner, v = o && o.holding ? o.vs : null;
-  if (v) m.position.set(v.px + (b.x - v.px) * v.s, v.pz + (b.z + BR - v.pz) * v.s, v.py + (b.y - v.py) * v.s);
+  if (F) { if (F.fp.got) m.position.set(...fpHold(F)); }   // (in your gloves)
+  else if (v) m.position.set(v.px + (b.x - v.px) * v.s, v.pz + (b.z + BR - v.pz) * v.s, v.py + (b.y - v.py) * v.s);
   if (L) { const dx = b.x - L.x, dy = b.y - L.y, d = hyp(dx, dy); if (d > .01 && d < 60) { _a.set(dy, 0, -dx).normalize(); _q.setFromAxisAngle(_a, d / BR); m.quaternion.premultiply(_q); } }
   GL.lastBall = { x: b.x, y: b.y };
 }
 function syncParts() {
   const P = GL.parts, n = { conf: 0, puff: 0, bit: 0 }, cap = { conf: 400, puff: 160, bit: 240 };
-  for (const q of PARTS) {
+  const rp = replayOn();
+  for (const q of rp ? replayBits(rp) : PARTS) {
     const kd = q.kind === 'conf' ? 'conf' : q.kind === 'puff' ? 'puff' : 'bit', m = P[kd], i = n[kd];
     if (i >= cap[kd]) continue; n[kd]++;
     DUM.position.set(q.x, q.z + 1, q.y);
@@ -4129,7 +4880,7 @@ function camTick(dt) {
   const leanOn = cam.lt && !corner && (S.phase === 'play' || S.phase === 'restart');
   cam.lean = cam.lean || 0; cam.lean += ((leanOn ? cam.lt.dir * C.ahead : 0) - cam.lean) * (cam.snap ? 1 : Math.min(1, dt * 1.6));
   if (S.phase === 'goal' && C2 && C2.scorer) { tx = C2.scorer.x; ty = C2.scorer.y; }
-  if (S.phase === 'pens') { tx = PW - SPOT * .62; ty = CY; }
+  if (S.phase === 'pens') { tx = pX(S.pens, PW - SPOT * .62); ty = CY; }
   // for a corner, frame the box rather than the corner flag
   if (corner) { tx = lerp(b.x, b.x < CX ? SPOT : PW - SPOT, .45); ty = lerp(b.y, CY, .55); }
   // corners: the close camera widens out a little, the way TV does for a set piece, so the taker and the box both fit
@@ -4166,15 +4917,21 @@ function camTick(dt) {
 // how much closer it comes for a foul (nothing for a view that's already close)
 const fkZoom = () => clamp(1 - 400 * Math.tan(17 * Math.PI / 180) / Math.tan(CAM3.fov * Math.PI / 360) / (cam.d || camDist()), 0, .85);
 function placeCam() {
+  const pv = penView(); if (pv === 1) { penCam(cam.pP); _a.set(pX(cam.pP, PW - 200), 0, CY); placeSun(); return; }
   const F = cam.fix, w = F ? 0 : ease(cam.cw || 0), Dc = 225 * Math.tan(17 * Math.PI / 180) / Math.tan(CAM3.fov * Math.PI / 360) * (cam.cp && cam.cp.d || 225) / 225;
-  const D = F ? F.d : lerp((cam.d || camDist()) * (cam.zf || 1) * (1 - fkZoom() * ease(cam.fk || 0)), Dc, w), el = F ? F.el : lerp(lerp(CAM3.el, .4, ease(cam.fk || 0)), .27, w), x = F ? F.x : cam.x, y = F ? F.y : cam.y;
-  const yaw = w && cam.cp ? cam.cp.yaw * w : 0, lz = F ? 0 : lerp(16 * ease(cam.fk || 0), 22 + (cam.cp && cam.cp.up || 0), w);
+  const rq = F ? null : replayOn(), D = F ? F.d : rq ? rq.D * Math.tan(17 * Math.PI / 180) / Math.tan(CAM3.fov * Math.PI / 360) : lerp((cam.d || camDist()) * (cam.zf || 1) * (1 - fkZoom() * ease(cam.fk || 0)), Dc, w), el = F ? F.el : rq ? .13 : lerp(lerp(CAM3.el, .4, ease(cam.fk || 0)), .27, w), rp = rq, x = F ? F.x : rp ? rp.x : cam.x, y = F ? F.y : rp ? rp.y : cam.y;
+  const yaw = rp ? rp.yaw : w && cam.cp ? cam.cp.yaw * w : 0, lz = F ? 0 : rp ? 20 : lerp(16 * ease(cam.fk || 0), 22 + (cam.cp && cam.cp.up || 0), w);
   const sx = cam.shake ? rnd(-1, 1) * cam.shake * 1.4 : 0, sy = cam.shake ? rnd(-1, 1) * cam.shake * 1.4 : 0;
+  if (GL.cam.near !== 20) { GL.cam.near = 20; GL.cam.updateProjectionMatrix(); }
   if (Math.abs(GL.cam.fov - CAM3.fov) > .001) { GL.cam.fov = CAM3.fov; GL.cam.updateProjectionMatrix(); }
   GL.cam.position.set(x + sx + Math.sin(yaw) * D * Math.cos(el), lz + D * Math.sin(el), y + Math.cos(yaw) * D * Math.cos(el) + sy);
   GL.cam.lookAt(x + sx * .5, lz, y + sy * .5);
+  if (pv > 0) { const c = GL.cam, k = ease(pv), p0 = c.position.clone(), q0 = c.quaternion.clone(), f0 = c.fov; penCam(cam.pP); c.position.lerpVectors(p0, c.position.clone(), k); c.quaternion.copy(q0.slerp(c.quaternion.clone(), k)); c.fov = lerp(f0, c.fov, k); c.updateProjectionMatrix(); }
+  _a.set(pv > 0 ? lerp(x, pX(cam.pP, PW - 200), pv) : x, 0, pv > 0 ? lerp(y, CY, pv) : y); placeSun();
+}
+function placeSun() {
   if (GL.sun && GL.sunR) {
-    const tu = 2300 / 2048, tv = 1800 / 2048; _a.set(x, 0, y); const u = _a.dot(GL.sunR), v = _a.dot(GL.sunU);
+    const tu = 2300 / 2048, tv = 1800 / 2048; const u = _a.dot(GL.sunR), v = _a.dot(GL.sunU);
     _a.addScaledVector(GL.sunR, Math.round(u / tu) * tu - u).addScaledVector(GL.sunU, Math.round(v / tv) * tv - v);
     GL.sun.target.position.copy(_a); GL.sun.position.copy(_a).add(GL.sunOff); GL.sun.target.updateMatrixWorld();
   }
@@ -4196,14 +4953,16 @@ function render() {
   if (S.ball) {
     syncPlayers(); syncCard(); syncBall(); syncParts(); bbRender(); netRender();
     for (const f of GL.flags) f.piv.rotation.y = Math.sin(S.now * 6 + f.x) * .35;
-    const c = ctlShown(); GL.ring.visible = !!c; if (c) GL.ring.position.set(c.x, .7, c.y);
-    const pk = pickShown(); GL.pring.visible = !!pk; if (pk) GL.pring.position.set(pk.x, .6, pk.y);
+    const rp = replayOn() || cam.pw > .4, c = rp ? null : ctlShown(); GL.ring.visible = !!c; if (c) GL.ring.position.set(c.x, .7, c.y);
+    const pk = rp ? null : pickShown(); GL.pring.visible = !!pk; if (pk) GL.pring.position.set(pk.x, .6, pk.y);
   }
   GL.r.render(GL.scene, GL.cam);
-  if (!S.ball) return;
-  drawStreak(); drawArrow(); drawPower();
-  if (S.phase === 'pens') drawPensAim();
-  drawRadar();
+  const fp = fpOn(); if (fp) { syncGloves(); GL.r.autoClear = false; GL.r.clearDepth(); GL.r.render(GL.hs, GL.hc); GL.r.autoClear = true; }
+  if (cv.fp !== (fp && !S.paused)) { cv.fp = fp && !S.paused; cv.style.cursor = cv.fp ? 'none' : ''; }
+  if (!S.ball || replayOn()) return;
+  drawStreak(); if (!(cam.pw > .4)) { drawArrow(); drawPower(); }
+  drawPressure(); drawLand(); if (S.phase === 'pens') drawPenTarget();
+  if (!(cam.pw > .4)) drawRadar();
 }
 // a thin tapered streak behind a fast struck shot, in the paper colour: just enough to read the pace
 function drawStreak() {
@@ -4249,15 +5008,6 @@ function drawPower() {
   // the right power for here: a green band above the bar
   if (sw) { const bx = x - w / 2 + w * sw.lo, bw = w * (sw.hi - sw.lo); ctx.fillStyle = PAL.inkDark; ctx.fillRect(bx - 1, y - 7, bw + 2, 6); ctx.fillStyle = PAL.paperCream; ctx.fillRect(bx, y - 6, bw, 4); ctx.strokeStyle = PAL.inkDark; ctx.lineWidth = 2; ctx.strokeRect(bx, y - 1, bw, h + 2); }
 }
-function drawPensAim() {
-  const P = S.pens; if (!P || !P.humanShoots || P.stage !== 'aim') return;
-  const b = scr(PW, P.aimY, 0), t = scr(PW, P.aimY, GH * .55), r = clamp(H / 140, 4, 9);
-  for (const [c, lw] of [[PAL.inkDark, 6], [PAL.ochreGold, 3]]) {
-    ctx.strokeStyle = c; ctx.lineWidth = lw;
-    ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(t[0], t[1]); ctx.stroke();
-    ctx.beginPath(); ctx.arc(t[0], t[1], r, 0, TAU); ctx.stroke();
-  }
-}
 function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 function drawRadar() {
   if (S.demo || !S.teams.length || !['kickoff', 'play', 'restart', 'goal'].includes(S.phase)) return;
@@ -4302,13 +5052,13 @@ function updateHud() {
   const [A, B] = S.teams, P = S.pens;
   $('hnA').textContent = A.d.c; $('hnB').textContent = B.d.c; $('hcA').style.background = A.kit.shirt; $('hcB').style.background = B.kit.shirt;
   const marks = T => (T.yc ? `<i class="y">${T.yc}</i>` : '') + (T.rc ? `<i class="r">${T.rc}</i>` : ''); $('hbA').innerHTML = marks(A); $('hbB').innerHTML = marks(B);
-  $('hsc').textContent = S.phase === 'pens' && P ? `${P.kicks[0].filter(Boolean).length} – ${P.kicks[1].filter(Boolean).length}` : `${A.score} – ${B.score}`;
+  $('hsc').textContent = S.phase === 'pens' && P && P.kicks ? `${P.kicks[0].filter(Boolean).length} – ${P.kicks[1].filter(Boolean).length}` : `${A.score} – ${B.score}`;
 }
 function hudTick() {
-  $('skipHint').classList.toggle('hidden', !cineShown() && !freeOn());
+  $('skipHint').classList.toggle('hidden', !cineShown() && !freeOn()); $('rpTag').classList.toggle('hidden', !replayOn());
   if (S.demo || !S.teams.length) return;
   let t;
-  if (S.phase === 'pens') t = 'Pens';
+  if (S.phase === 'pens' && !S.pens.match) t = 'Pens';
   else { const m = Math.min(90, S.clock / S.matchLen * 90); t = String(Math.floor(m)).padStart(2, '0') + ':' + String(Math.floor((m % 1) * 60)).padStart(2, '0'); }
   const el = $('hclk'); if (el.textContent !== t) el.textContent = t;
 }
@@ -4326,8 +5076,11 @@ function moveKeys(firstOnly) {
 }
 function setHint() {
   const P = S.pens;
+  $('hint').classList.remove('off');   // (it goes once he runs up, so it's not over a corner)
+  $('hint').classList.toggle('tp', S.phase === 'pens' && !!P && !!P.fp);   // (up out of the way of the goal)
+  $('hint').classList.toggle('rt', !!(penMine() && P.sd * P.s < 0));   // (out of the way of the man taking it)
   $('hint').innerHTML = S.phase === 'pens' && P
-    ? (P.humanShoots ? `<b>Your penalty</b><br>${kb1('up')}${kb1('down')} aim, hold ${kb1('shoot')} for power and let go to shoot` : `<b>You're in goal</b><br>Hold ${kb1('up')} or ${kb1('down')} and press ${kb1('shoot')} to dive`)
+    ? (P.humanShoots ? `<b>Your penalty</b><br>Press the mouse or ${kb1('shoot')} to stop the target<br>Keep holding to go higher, let go to shoot<br>Shoot before the ring runs out<br>Quick tap in the middle: chip<br>${(PEN[S.diff] || PEN.normal).hint ? 'Watch which way the keeper leans' : 'He learns where you like to shoot'}` : `<b>You're in goal</b><br>Move the mouse: your gloves follow it<br>Look left and right to find your posts<br>Get right behind the ball to catch it<br>${(SAVE[S.diff] || SAVE.normal).tell ? 'The ring shows where it\'s going' : 'Go too early and he may go the other way'}`)
     : `${moveKeys(true)} move &nbsp;${kbd('pass')} pass &nbsp;${kbd('chip')} chip<br>Hold ${kbd('shoot')} shoot (or slide), tap twice: power<br>${kbd('thru')} through ball<br>Tap ${kbd('sprint')} sprint &nbsp;<kbd>Esc</kbd> pause &nbsp;<kbd>H</kbd> hide`;
 }
 function refreshKeyText() { setHint(); }
@@ -4467,6 +5220,7 @@ function renderSettings() {
   $('camDesc').textContent = CAMS[camMode].desc;
   $('segCine').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === cineMode));
   $('segBook').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === bookMode));
+  $('segRep').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === rpMode));
 }
 function openSettings(from) { setFrom = from; renderSettings(); show('sSet'); }
 function closeSettings() { show(setFrom); }
@@ -4475,6 +5229,7 @@ $('psCtl').onclick = () => openSettings('sPause');
 $('setCtl').onclick = () => openControls('sSet');
 $('setDone').onclick = closeSettings;
 $('segCam').querySelectorAll('button').forEach(b => b.onclick = () => { setCamMode(b.dataset.v); renderSettings(); });
+$('segRep').querySelectorAll('button').forEach(b => b.onclick = () => { rpMode = b.dataset.v; try { localStorage.setItem('jl-replay', rpMode); } catch (e) {} renderSettings(); });
 $('segBook').querySelectorAll('button').forEach(b => b.onclick = () => { bookMode = b.dataset.v; try { localStorage.setItem('jl-book', bookMode); } catch (e) {} renderSettings(); });
 $('segCine').querySelectorAll('button').forEach(b => b.onclick = () => { cineMode = b.dataset.v; try { localStorage.setItem('jl-cine', cineMode); } catch (e) {} renderSettings(); });
 $('ctlDone').onclick = closeControls;
@@ -4499,7 +5254,7 @@ $('psRestart').onclick = () => { S.paused = false; const L = S.last; if (!L) ret
 $('psQuit').onclick = quitToMenu;
 $('bPause').onclick = togglePause;
 const sndIcon = () => { $('bSnd').innerHTML = muted ? ICON_OFF : ICON_ON; };
-$('bSnd').onclick = () => { muted = !muted; sndIcon(); try { localStorage.setItem('jl-mute', muted ? '1' : '0'); } catch (e) {} audioOn(); ambLevel(inMatch() ? .05 : 0); focusGame(); };
+$('bSnd').onclick = () => { muted = !muted; sndIcon(); try { localStorage.setItem('jl-mute', muted ? '1' : '0'); } catch (e) {} audioOn(); if (CRW.bus) CRW.bus.gain.value = muted ? 0 : 1; ambLevel(inMatch() ? .05 : 0); focusGame(); };
 sndIcon();
 
 // ---------- start ----------
@@ -4518,19 +5273,19 @@ function boot(data) {
   resize();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(redraw3D);
   startDemo();
-  show('sTitle');
+  show('sTitle'); setTimeout(() => crowdMake().catch(() => {}), 1200);
   let last = performance.now(), acc = 0;
   const frame = t => {
     requestAnimationFrame(frame);
     sharpTick(t - last); let dt = (t - last) / 1000; last = t; if (!(dt > 0)) dt = 0; if (dt > .1) dt = .1;
     if (!S.paused) { acc += dt; let n = 0; while (acc >= DT && n < 5) { step(DT); acc -= DT; n++; } if (n === 5) acc = 0; }
-    camTick(dt); crowdTick(dt); render(); hudTick();
+    camTick(dt); crowdTick(dt); crowdMood(); render(); hudTick();
   };
   requestAnimationFrame(frame);
 }
 const HOT = window.claude && window.claude.hot;
 if (HOT && HOT.snapshot) HOT.snapshot(() => ({ len: S.lenSetting, diff: S.diff, cup: S.cup, cam: camMode, ctl: { preset: CTL.preset, custom: CTL.custom } }));
 if (HOT && HOT.ready) HOT.ready(d => boot(d || {})); else boot((HOT && HOT.data) || {});
-window.JL = { SHARP, sharpTick, sharpness, sendOff, sanction, setBook: v => { bookMode = v; }, foul, freeSkip, startFall, refTick, keyPose, setFouls: v => { foulsOn = v; }, aimPick, FORMS, NETS, GH, GD, BR, frameHit, calm, humanShoot, BB, startOut, seqSkip, crowdTick, crowdEvent, CROWD, setCamMode, CAMS, camMode: () => camMode, camSet, S, TEAMS, DT, PW, PH, CY, GW, KD, SKILL, keeperParts, diveHips, makeTeam, takeShot, shootAt, aimShot, simFlight, startWind, statsFor, setupKickoff, startRestart, pickTarget, rollKick, rollTime, arriveSpeed, homePos, humanPass, humanThrough, passTo, interceptFor, cam, cv, ctx, PAL, FIG, body, poseOf, rigOf, setSt, knockDown, startSlide, startTackle, startDive, kick, placePlayer, KB: () => KB, CTL, keys, pressed, released, step, startMatch, startDemo, startPens, beginMatch, beginPens, startCup, cupMyMatch, showCup, render, camTick, GL, CAM3, scr, placeCam, openPick, quitToMenu,
+window.JL = { MD, CRW, crowdClip, crowdPlay, crowdMood, penNoise, audioOn, ac: () => AC, SAVE, fpOn, cam, penBegin, penTaker, PEN, PTR, penSolve, startPens, penWhy, WKA, REC, setReplay: v => { rpMode = v; }, SHARP, sharpTick, sharpness, sendOff, sanction, setBook: v => { bookMode = v; }, foul, freeSkip, startFall, refTick, keyPose, setFouls: v => { foulsOn = v; }, aimPick, FORMS, NETS, GH, GD, BR, frameHit, calm, humanShoot, BB, startOut, seqSkip, crowdTick, crowdEvent, CROWD, setCamMode, CAMS, camMode: () => camMode, camSet, S, TEAMS, DT, PW, PH, CY, GW, KD, SKILL, keeperParts, diveHips, makeTeam, takeShot, shootAt, aimShot, simFlight, startWind, statsFor, setupKickoff, startRestart, pickTarget, rollKick, rollTime, arriveSpeed, homePos, humanPass, humanThrough, passTo, interceptFor, cam, cv, ctx, PAL, FIG, body, poseOf, rigOf, setSt, knockDown, startSlide, startTackle, startDive, kick, placePlayer, KB: () => KB, CTL, keys, pressed, released, step, startMatch, startDemo, startPens, beginMatch, beginPens, startCup, cupMyMatch, showCup, render, camTick, GL, CAM3, scr, placeCam, openPick, quitToMenu,
   sim(sec) { const n = Math.round(sec / DT); for (let i = 0; i < n; i++) step(DT); } };
 })();

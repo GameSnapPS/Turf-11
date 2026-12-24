@@ -54,7 +54,7 @@ Settings (title screen or pause) has three cameras. The choice is saved.
 - Wide: higher and further back, to see more of the pitch.
 
 The lean only changes side once a team has had the ball for a quarter of a second. A dashed outline on the minimap shows what's
-on screen. Penalty shootouts always use the broadcast view.
+on screen. In a shootout your own penalties are seen from behind the shooter, the rest from the broadcast view.
 
 ## Stadium and crowd
 
@@ -76,6 +76,7 @@ their arms up for a goal, and put their hands on their heads for a save or a nea
   - `sdf.py` sculpts the body and kit as smooth shapes around the rest skeleton (`rest.json`).
   - `blend.py` (Blender, `pip install bpy`) remeshes it evenly to a game budget (about 6,300 triangles) and renders front, side and back.
   - `export.py` works out the skin weights and writes `model.js`.
+  - `tidy.py` (Blender, always last) separates the arms from the sides and marks which skin is under the kit, so no wrong colours show.
 
 ## Goals and nets
 
