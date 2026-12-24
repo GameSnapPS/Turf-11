@@ -3839,7 +3839,7 @@ function pkTick(dt) {
   if (!P.live) { if (S.now - P.outAt > 4) S.pk = null; return; }
   const fr = b.frameAt >= P.kickAt, kp = b.last === P.keeper || b.owner === P.keeper;
   if (!fr && !b.owner && b.last === P.shooter && S.now - P.kickAt < 1.4) return;
-  penOver(P, .2);
+  penOver(P, P.fp && P.fp.got ? .75 : .2);   // (a catch: long enough to see it held)
   if (S.demo) return;
   if (kp) { banner('SAVED!'); penNoise(P.humanKeeps, P.crit ? 1.2 : .9, .12); crowdEvent('goal', 1 - P.shootT, 0, P.fp ? 4 : 2.6); crowdEvent('miss', P.shootT, P.s > 0 ? 1 : 0, 3); } else if (fr) { banner(penWhy()); penNoise(P.humanKeeps, .8); }
 }
@@ -3945,7 +3945,7 @@ function fpHit(P) {
   kp.x = pX(P, PW - 26); kp.vx = Math.abs(kp.vx) * -P.s;             // (and out in front of his line, so a ball he's holding can't cross it as he lands)
   b.x = X; b.y = y; b.z = Math.max(0, z); b.intended = null; b.last = kp; b.lastTeam = kp.team.idx; calm(b); kp.kickCD = .4; S.stats.saves++;
   if (e < L.grab) {
-    b.owner = kp; kp.holding = true; kp.holdT = rnd(.9, 1.5); b.vx = b.vy = b.vz = 0; kp.gotBallAt = S.now; kp.cT = 0; kp.cH = clamp((b.z - 6) / 50, 0, 1); g.got = true; sfx('catch');
+    b.owner = kp; kp.holding = true; kp.holdT = rnd(.9, 1.5); b.vx = b.vy = b.vz = 0; kp.gotBallAt = S.now; kp.cT = 0; kp.cH = clamp((b.z - 6) / 50, 0, 1); g.got = true; g.c = { y: dy, z: dz }; sfx('catch');
     return true;
   }
   // off the edge of them: it goes the way it was already missing them, and the finer the touch the less it comes back out
@@ -3973,7 +3973,7 @@ function celTick(P) {
   if (kp.state === 'dive' && kp.dv && kp.dv.land && S.now - kp.dv.land > .08) kp.stT = 0; else if (kp.state === 'getup') kp.stT -= DT * .5;
   if (!P.sv) { if (!P.fp && P.sv !== 0 && kp.state === 'run' && b.owner !== kp && P.t > .1) { P.sv = 0; kp.act = { K: HANDS.pen.fist, t: 0, dur: 1.1 }; } return; }
   if (!C) {
-    if (P.t < (P.fp ? .5 : .32)) return;
+    if (P.t < (P.fp ? P.fp.got ? .8 : .5 : .32)) return;   // (a catch: long enough to see it held)
     C = P.cel = { t: 0, a: 0, on: false, y: kp.y, x: 0, n: 0, hush: false, over: false }; $('hint').classList.add('off'); if (KACT[P.sv]) Object.assign(C, kNew(kp)); else C.K = celVary(P, C); kp.hl = kp.hnd = kp.ev = null;
     if (b.owner === kp) { b.owner = null; kp.holding = false; kp.kickCD = 9; b.vx = -30 * P.s; b.vy = 45; b.vz = 0; }
     if (!good) crowdPlay('roar', P.crit ? .95 : .7, .02, 6500);   // (his fans, now we're down there with them)
@@ -4986,8 +4986,35 @@ function drawLand() {
   const X = pX(P, PW - FPX), [x, y] = scr(X, q.y, q.z), r = Math.abs(scr(X, q.y + BR, q.z)[0] - x) * lerp(3, 1.15, k);
   ctx.save(); ctx.globalAlpha = .75 * Math.min(1, k * 6); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.lineWidth = 7; ctx.strokeStyle = PAL.inkDark; ctx.stroke(); ctx.lineWidth = 3.5; ctx.strokeStyle = PAL.ochreGold; ctx.stroke(); ctx.restore();
 }
-// a ball you've held: pulled in towards you
-function fpHold(P) { const g = P.fp, q = ease((g.k - .1) / .45); return [pX(P, PW - FPX - 1 + 13 * q), Math.max(7, g.z + 1.5 - 3 * q), g.y]; }
+// a ball you've held: from where it met the gloves, a little give as it hits them, then pulled in towards your chest
+const fpHas = P => P.fp.got && S.ball.owner === P.keeper;
+function fpHold(P) {
+  const g = P.fp, c = g.c, t = 1 - ease(g.k / .16), q = ease((g.k - .14) / .42), kn = g.k < .05 ? g.k / .05 : Math.pow(clamp(1 - (g.k - .05) / .3, 0, 1), 2), y = g.y + c.y * t, z = g.z + c.z * t;
+  return [pX(P, PW - FPX - 1 + 15 * q + 4 * kn), Math.max(BR + 1.5, lerp(z, z * .72 + 8, q) + Math.sin(S.now * 2.2) * .3 * q), lerp(y, CY + (y - CY) * .85, q)];
+}
+// how a hand of this size (k) holds the ball: where the ball sits in front of the palm (c), and how far each joint curls for the finger to lie on it.
+// Worked out joint by joint: curl until the end of that bone is resting on the ball. The same for both hands
+const GRIP = { sit: [-.3, 1.2, 1.75], spread: .05, thumb: -.06, fr: [1.45, 1.32, 1.16], tr: [1.64, 1.3] };
+function gripFor(k) {
+  const R = GL.gl; if (R.grip && R.grip.k === k) return R.grip;
+  const r = BR / k, at = R.D.bones.map(b => b[1]), c = [GRIP.sit[0], GRIP.sit[1], -(r + GRIP.sit[2])];
+  const curl = (j, ang, len, rad) => {
+    const b = at[j], dx = -Math.sin(ang), dy = Math.cos(ang), ex = c[0] - b[0], ey = c[1] - b[1], s = ex * dx + ey * dy, l = ex * dy - ey * dx; let p = 0, z = b[2], a = 0;
+    return len.map((n, i) => {
+      const m = Math.sqrt(Math.max(1, (r + rad[i]) * (r + rad[i]) - l * l)); let h = i ? a : -.2; while (h < a + (i ? .7 : .9) && Math.hypot(p + n * Math.cos(h) - s, z - n * Math.sin(h) - c[2]) > m) h += .01;
+      const o = h - a; p += n * Math.cos(h); z -= n * Math.sin(h); a = h; return o;
+    });
+  };
+  const gap = (i, j) => Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1], at[i][2] - at[j][2]);
+  return R.grip = { k, c, f: [0, 1, 2, 3].map(i => { const j = 1 + i * 3, n = gap(j + 1, j + 2); return curl(j, R.D.splay[i] - (i - 1.5) * GRIP.spread, [gap(j, j + 1), n, n * .5], GRIP.fr); }), t: curl(13, R.D.thumb + GRIP.thumb, [gap(13, 14), 1.9], GRIP.tr) };
+}
+// how the hands go on it. n: from the ball out to the back of the hand   f: which way the fingers point   (for the right hand; right, up, towards you)
+// w: as it's caught, thumbs together behind it   low: scooped up from underneath   hug: held, a hand on each side and the fingers round the far side
+const GRIPS = { w: { n: [.95, -.2, .3], f: [.05, 1, .05] }, low: { n: [.84, -.42, .3], f: [-.78, .25, -.8] }, hug: { n: [.92, -.22, .32], f: [-.3, .72, -.62] } };
+const _qw = new THREE.Quaternion(), _qh = new THREE.Quaternion();
+function holdQuat(q, n, f, s, k) {   // (big gloves go further round the sides, so the thumbs don't run into each other)
+  const z = _u1.set(n[0] * s, n[1], n[2] - Math.max(0, k - .95) * 1.1).normalize(), y = _u2.set(f[0] * s, f[1], f[2]); y.addScaledVector(z, -y.dot(z)).normalize(); return q.setFromRotationMatrix(_m4.makeBasis(_u3.crossVectors(y, z), y, z));
+}
 // your gloves and arms (gloves.js, modelled in Blender), in a little scene of their own drawn over the picture. One base model: a right hand, mirrored for
 // the left, on bones (three to a finger, two in the thumb, the forearm and the upper arm). Every part has its own colour: see gloveLook
 function gloveLook(p) {
@@ -5004,7 +5031,9 @@ function buildGloves() {
     sh.fragmentShader = `uniform vec3 uC[${cols.length}];\nflat varying float vReg;\n` + sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb = uC[int(vReg + .5)];');
   };
   m.customProgramCacheKey = () => 'gloves';
-  GL.gl = { D, cols, hands: [] };
+  GL.gl = { D, cols, hands: [], hg: 0 };
+  // the ball's own shape, not drawn but in the way: fingers that go round the back of it are hidden by it
+  const ball = GL.gl.ball = new THREE.Mesh(GL.ball.geometry, new THREE.MeshBasicMaterial({ colorWrite: false })); ball.renderOrder = -1; ball.frustumCulled = false; sc.add(ball);
   for (const s of [-1, 1]) {
     const g = new THREE.BufferGeometry(), P = new Float32Array(pos.length), N = new Float32Array(nr.length), I = Array.from(ix);
     for (let i = 0; i < pos.length; i++) { const f = i % 3 ? 1 : s; P[i] = pos[i] / D.q * f; N[i] = nr[i] / 127 * f; }
@@ -5035,22 +5064,30 @@ function syncGloves() {
   if (R.who !== P.keeper) { R.who = P.keeper; const L = gloveLook(P.keeper); R.D.reg.forEach((r, i) => R.cols[i].set(L[r])); }
   const fresh = R.g !== g, dt = fresh ? 0 : clamp(now - R.t, 0, .05); R.g = g; R.t = now;
   const air = P.stage === 'flight' || P.stage === 'result' || P.live, near = clamp(g.vy * -P.s / g.L.v, -1, 1), dv = clamp(off / FPY * .55 + near * .75, -1, 1), hi = ease((g.z - 46) / 16), lo = ease((22 - g.z) / 13);
-  const hit = g.hit, kn = g.k < .05 ? g.k / .05 : Math.pow(clamp(1 - (g.k - .05) / .34, 0, 1), 2), hold = g.got ? ease(g.k / .16) : 0, C = g.got ? fpHold(P) : [pX(P, PW - FPX), Math.max(6, g.z), g.y];
+  const hit = g.hit, kn = g.k < .05 ? g.k / .05 : Math.pow(clamp(1 - (g.k - .05) / .34, 0, 1), 2), C = [pX(P, PW - FPX), Math.max(6, g.z), g.y];
+  // hg: how far the hands have closed on the ball. They start to as it arrives, if it's one he's going to hold
+  const has = fpHas(P); let tk = has ? 1 : 0; if (!g.got && P.stage === 'flight' && !P.fpDone) { const b = S.ball, d = (C[0] - b.x) * P.s; if (d > 0 && d < 75 && Math.hypot((b.y - g.y) / (FPR[0] * k), (b.z + BR - g.z) / (FPR[1] * k)) < g.L.grab) tk = .5 * (1 - d / 75); }
+  R.hg = fresh ? tk : R.hg + (tk - R.hg) * (1 - Math.exp(-dt * 28)); const hg = R.hg, G = gripFor(k), hug = g.got ? ease((g.k - .14) / .42) : 0;
+  R.ball.visible = hg > .01 && !P.fpDone || has; R.ball.position.copy(GL.ball.position); R.ball.quaternion.copy(GL.ball.quaternion);
   for (const A of R.hands) {
     A.mesh.visible = out <= .35; if (!A.mesh.visible) continue;
-    const s = A.s, ld = dv * s, m = Math.abs(dv), w = air ? 1 : 0, st = hit && !g.got ? (hit.s === s ? 1 : .35) : g.got ? .45 : 0;
+    const s = A.s, ld = dv * s, m = Math.abs(dv), w = air ? 1 : 0, st = hit && !g.got ? (hit.s === s ? 1 : .35) : 0;
     // the hand on the side he's going to gets there first and stretches; the other comes across underneath it. Together for a high one, scooping for a low one
-    let T = [s * (7.7 + .7 * w - 1.3 * hi) + dv * (ld > 0 ? 3.4 : 1.6), -1.2 + (ld > 0 ? 2.4 : -2.8) * m, -.12 - lo * .75 + hi * .1, -s * .14, -dv * (ld > 0 ? .95 : .62) - s * (.1 - .22 * hi), w ? .06 : .34, w ? 1 : .25];
-    if (hold) T = [s * 7.6, -1, -.1, -s * 1.05, s * .12, .62, .2].map((v, i) => lerp(T[i], v, hold));
-    const V = A.v = fresh || !A.v ? T.slice() : A.v; for (let i = 0; i < 7; i++) V[i] += (T[i] - V[i]) * (1 - Math.exp(-dt * FPS[i] * (ld > 0 || g.got ? 1.5 : 1) * (g.got ? 1.5 : 1)));
+    const T = [s * (7.7 + .7 * w - 1.3 * hi) + dv * (ld > 0 ? 3.4 : 1.6), -1.2 + (ld > 0 ? 2.4 : -2.8) * m, -.12 - lo * .75 + hi * .1, -s * .14, -dv * (ld > 0 ? .95 : .62) - s * (.1 - .22 * hi), w ? .06 : .34, w ? 1 : .25];
+    const V = A.v = fresh || !A.v ? T.slice() : A.v; for (let i = 0; i < 7; i++) V[i] += (T[i] - V[i]) * (1 - Math.exp(-dt * FPS[i] * (ld > 0 ? 1.5 : 1)));
     const idle = air ? 0 : 1, bx = Math.sin(now * 2.1 + s) * .35 * idle, by = Math.sin(now * 4.3 + s * .6) * .5 * idle, push = kn * st, H = A.H;
     H.position.set(C[0] + P.s * (push * 9 - (ld > 0 ? m * 3 : 0)), C[1] + (V[1] + by) * k + (hit ? hit.z * push * 3 : 0) - out * 60, C[2] - P.s * ((V[0] + bx) * k + (hit ? hit.y * push * 4 : 0)));
-    H.quaternion.copy(c.quaternion); H.quaternion.multiply(_q.setFromEuler(_eu.set(V[2] + push * .85, V[3], V[4] - (hit ? hit.y * push * .5 : 0), 'ZXY'))); H.scale.setScalar(k); H.updateMatrix(); A.B[0].copy(H.matrix);
+    H.quaternion.copy(c.quaternion); H.quaternion.multiply(_q.setFromEuler(_eu.set(V[2] + push * .85, V[3], V[4] - (hit ? hit.y * push * .5 : 0), 'ZXY'))); H.scale.setScalar(k);
+    if (hg > .001) {   // on the ball: the hand's turned to face it and put where the ball sits in its palm
+      holdQuat(_qw, GRIPS.w.n, GRIPS.w.f, s, k); if (lo > 0) _qw.slerp(holdQuat(_qh, GRIPS.low.n, GRIPS.low.f, s, k), lo); if (hug > 0) _qw.slerp(holdQuat(_qh, GRIPS.hug.n, GRIPS.hug.f, s, k), hug);
+      _qw.premultiply(c.quaternion); _a.set(G.c[0] * s, G.c[1], G.c[2]).multiplyScalar(-k).applyQuaternion(_qw).add(GL.ball.position); H.position.lerp(_a, hg); H.quaternion.slerp(_qw, hg);
+    }
+    H.updateMatrix(); A.B[0].copy(H.matrix);
     for (let i = 0; i < 4; i++) {
       const cu = V[5] + idle * .1 * Math.sin(now * 3.1 + i * .9 + s) - push * .5, j = 1 + i * 3, a = R.D.splay[i] * s, c2 = Math.max(-.12, cu);
-      gloveBone(A, j, a, s * -(i - 1.5) * (.05 + .1 * V[6] - .113), cu * .85); gloveBone(A, j + 1, a, 0, c2 * 1.05); gloveBone(A, j + 2, a, 0, c2 * .75);
+      gloveBone(A, j, a, s * -(i - 1.5) * lerp(.05 + .1 * V[6] - .113, GRIP.spread, hg), lerp(cu * .85, G.f[i][0], hg)); gloveBone(A, j + 1, a, 0, lerp(c2 * 1.05, G.f[i][1], hg)); gloveBone(A, j + 2, a, 0, lerp(c2 * .75, G.f[i][2], hg));
     }
-    gloveBone(A, 13, R.D.thumb * s, s * (.12 * V[6] - .1), V[5] * .5 - push * .2); gloveBone(A, 14, R.D.thumb * s, 0, V[5] * .7);
+    gloveBone(A, 13, R.D.thumb * s, s * lerp(.12 * V[6] - .1, GRIP.thumb, hg), lerp(V[5] * .5 - push * .2, G.t[0], hg)); gloveBone(A, 14, R.D.thumb * s, 0, lerp(V[5] * .7, G.t[1], hg));
     // the arm: shoulder just under the picture, elbow out to the side and down
     _a.copy(A.at[15]).applyMatrix4(H.matrix); _b.set(s * 17 + off * .04, -31, 1).applyMatrix4(c.matrixWorld);
     _c.subVectors(_a, _b); const d = _c.length(), sc = Math.max(1, d / 60), l1 = 31 * sc, l2 = 30 * sc, p = clamp((l1 * l1 + d * d - l2 * l2) / (2 * d), -l1, l1), e = Math.sqrt(Math.max(0, l1 * l1 - p * p)); _c.divideScalar(d);
@@ -6175,9 +6212,9 @@ function syncBall() {
   m.position.set(b.x, b.z + BR, b.y); const F = fpOn() ? cam.pP : null;
   // in a player's hands: drawn where his (taller or shorter) hands are
   const o = b.owner, v = o && o.holding ? o.vs : null;
-  if (F) { if (F.fp.got) m.position.set(...fpHold(F)); }   // (in your gloves)
+  if (F) { if (fpHas(F)) m.position.set(...fpHold(F)); }   // (in your gloves)
   else if (v) m.position.set(v.px + (b.x - v.px) * v.s, v.pz + (b.z + BR - v.pz) * v.s, v.py + (b.y - v.py) * v.s);
-  if (L) { const dx = b.x - L.x, dy = b.y - L.y, d = hyp(dx, dy); if (d > .01 && d < 60) { _a.set(dy, 0, -dx).normalize(); _q.setFromAxisAngle(_a, d / BR); m.quaternion.premultiply(_q); } }
+  if (L && !(F && fpHas(F))) { const dx = b.x - L.x, dy = b.y - L.y, d = hyp(dx, dy); if (d > .01 && d < 60) { _a.set(dy, 0, -dx).normalize(); _q.setFromAxisAngle(_a, d / BR); m.quaternion.premultiply(_q); } }
   GL.lastBall = { x: b.x, y: b.y };
 }
 function syncParts() {

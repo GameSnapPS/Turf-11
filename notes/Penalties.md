@@ -67,6 +67,7 @@ Before, he scored 77% on Normal.
 - The gloves meet the ball on the line (`FPX`) and reach from post to post, grass to bar.
 - The gloves and arms are one Blender model (`gloves.py` makes `gloves.js`): a right hand, mirrored for the left, on 17 bones. Each part has its own colour, set in `gloveLook`: skin from the keeper, back panel and sleeve from his kit, trim that shows up against it.
 - Each finger has three joints and each arm an elbow (`buildGloves`, `syncGloves`). The near hand leads on a dive, low ones are scooped, a caught ball is gripped and pulled in, a hard one knocks the hands back.
+- A caught ball is really held: `gripFor` works out how far each finger and thumb joint curls to rest on the ball, and `GRIPS` says how the hands go on it (caught, scooped, hugged in). An invisible ball in the gloves' scene hides the fingertips behind it. You see it held for about 0.8 s before the view changes.
 - Easy: a ring shows where the ball is heading (`fpLand`). Fingertip saves go into slow motion. When it goes in, you look back at it in the net (`fpTurn`).
 - They follow the mouse (or the arrow keys) at a top speed. Get there before the ball does.
 - The tips box goes away when he runs up.
