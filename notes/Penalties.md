@@ -46,6 +46,22 @@ Before, he scored 77% on Normal.
 - The half can't end while the kick is in the air. A late kick in a close match counts as a deciding one.
 - Not done: the taker may touch it twice after hitting the post (real rules don't allow that).
 
+## The run-up (all penalties)
+- 18 of them, in `RU` in `game.js`: straight (`calm`, `long`, `two`), angled (`classic`, `wide`, `curved`), stutter (`stutter`, `patter`, `sss`), hop (`skip`, `hop`), slow (`burst`, `tiptoe`), quick feet and long strides (`tipgo`, `gotip`, `mixed`), attitude (`eyes`, `stare`).
+- Each one is a list of real steps: how long, how quick, and what kind. The starting spot is worked out backwards from the ball, and the last step is always the standing foot beside it. To add one, add a line.
+- Pace: every one has its own rhythm, from a stroll (1 m/s) to nearly flat out (8 m/s), always quickest just before the ball. A step's speed is its length over its time; `hit` is how quickly he strikes it. Each player is a little quicker or slower than the next, and no two goes are quite the same (`tm` in `ruMake`). Slow motion at the kick is only for a big one.
+- Quick feet and long strides: `tipgo` (tiptoe steps, then big strides), `gotip` (big strides, then tiptoe steps, then the kick) and `mixed` (tiptoe, stride, tiptoe, stride). Step kinds: `q` quick on his toes, `l` a long bounding stride.
+- The shooting view moves back until his boots are in the picture (`P.vw` in `penCam`); the goal stays the same size.
+- One man's own: 10 more that belong to certain shirts and nobody else (`RUO` says whose, e.g. `POR9`). He always does it. `showman` (wide stance, slow walk, burst), `bounce` and `skiphop` (a hop that lands beside the ball), `dainty` (two big steps, then tiny ones), `linger` (nearly stops), `nolook` (two steps, never looks at the ball), `machine` (the same every time), `glide` (skips, short steps, a stop), `stroll` (hardly more than a walk), `lazy` (slow, with a stop). `lk` says for which steps he looks at the keeper.
+- A standing start (`up`): he steps out into it, one foot then the other (`so`, in `feetOf`).
+- Written once for a right-footer. A left-footer gets the exact mirror, from the other side.
+- `ruMake` works out the path and timing, `ruGo` moves him along it, `ruLayer` draws it (how he stands first, the little steps, the hop, the strike). The strike poses are in `RUP`: placed, laces and chip.
+- Who does what (`ruPick`): each player has a favourite and a second one, picked by his stats and always the same. Never the same run-up twice in a row in a shootout, if he has another.
+- It never changes the shot. Your aim is settled before he moves; in goal, the ball takes as long to reach you as before.
+- He's allowed to stutter and hop during the run-up, but never to fake at the ball (the real rule).
+- On Easy, in goal, he still runs the way he's going to shoot: wide to come across it, or nearly straight for the other corner.
+- `penCam` moves back and round behind him so he's always in the picture. The goal stays the same size.
+- Still to come: camera, crowd and footsteps that follow the rhythm.
 ## In goal (step 1 built)
 - Seen through the keeper's eyes, from just inside the goal (`keepCam`, `fpEye`). Your head turns with the gloves: the post comes into view as you reach it, the bar when you reach up. `fpAim` keeps the gloves under the mouse.
 - The gloves meet the ball on the line (`FPX`) and reach from post to post, grass to bar.
@@ -56,7 +72,7 @@ Before, he scored 77% on Normal.
 - The tips box goes away when he runs up.
 - Well behind the ball: caught. Near the edge: pushed away, mostly wide. In a match it's a live rebound and the view swings back to normal.
 - Your keeper's body isn't drawn in this view, but it follows the gloves (`fpBody`), so it's in the right place for the rebound. Only the gloves can save.
-- Easy: the taker shoots the way he runs up. Normal and Hard: his run-up is random, the ball bends, and if you've moved early he may go the other way.
+- Easy: the taker shoots the way he runs up. Normal and Hard: his run-up tells you nothing, the ball bends, and if you've moved early he may go the other way.
 - The drama (looks and sound only):
   - The crowd (`crowdMake`, `crowdMood`, `penNoise`): made-up voices, claps and whistles, mixed while the menu's up. Loud while you wait, a hush as he runs up (your heart, your breath, his boots), then a roar or a groan.
   - The ball in your gloves: the picture stops for a blink (`P.stop`), a shake and a smack.

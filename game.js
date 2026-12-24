@@ -465,7 +465,7 @@ function placePlayer(p, x, y, face) {
   p.yaw = face; p.look = 0; p.mv = 0; p.dF = 1; p.dR = 0; p.kT = p.hdT = p.rT = p.cT = p.pT = 9; p.dist = null; p.bH = 0; p.gw = p.hw = p.aw = p.sw = p.tw = p.jw = 0; p.rig = p.rd = p.fs = null; p.plw = 0; p.carryC = false; p.aF = p.tr = 0; p.sp0 = 0; p.hd = null;
   p.state = 'run'; p.stT = 0; p.jz = p.jvz = 0; p.autoUntil = 0; p.charge = null; p.buffer = null; p.celeb = null; p.wind = null; p.tap = null;
   p.stagger = 0; p.job = p.off = null; p.holding = false; p.armsUp = false; p.sad = false; p.kickCD = 0; p.ka = null; p.dv = null; p.ik = null; p.setW = 0; p.spread = 0; p.spW = 0;
-  p.fl = p.re = p.reK = null; p.limp = p.yo = 0; p.act = p.eye = null; p.shk = 0; p.fin = p.lp = p.hnd = null; p.pin = p.free = false; p.z = p.nj = 0;
+  p.fl = p.re = p.reK = null; p.limp = p.yo = 0; p.act = p.eye = null; p.shk = 0; p.fin = p.lp = p.hnd = p.ru = null; p.pin = p.free = false; p.z = p.nj = 0;
 }
 // spin: how fast a curled ball turns (radians per second); gf: gravity on it (a struck shot falls slower than a lofted ball);
 // qd: air drag that grows with speed (struck shots only)
@@ -3272,13 +3272,16 @@ function feetOf(p, dt) {
   const R = Object.assign({}, R0, { legs: R0.legs.map(L => ({ hip: L.hip, knee: L.knee.slice(), ank: L.ank.slice(), heel: L.heel.slice(), toe: L.toe.slice() })) });
   // (he's drawn a bit bigger or smaller than the skeleton, about his hips: W is where a point ends up on the pitch, I the way back)
   const s = htOf(p) / BODY_H, ox = R.o[0], oy = R.o[1], W = v => [ox + (v[0] - ox) * s, oy + (v[1] - oy) * s], I = v => [ox + (v[0] - ox) / s, oy + (v[1] - oy) / s];
-  const v0 = hyp(p.vx, p.vy), sp = hyp(F.vx, F.vy), C = V && V.o === p && V.C, m = gaitMix(p.mv), to = m.walk * GAIT.walk.to + m.run * GAIT.run.to + m.sprint * GAIT.sprint.to, cd = p.wk ? v0 / p.wk : cadence(v0), T = Math.min(.5, to / Math.max(.6, cd));
+  const v0 = hyp(p.vx, p.vy), sp = hyp(F.vx, F.vy), C = V && V.o === p && V.C, ru = p.ru && p.ru.on ? p.ru : null, m = gaitMix(ru ? ru.mix : p.mv), to = m.walk * GAIT.walk.to + m.run * GAIT.run.to + m.sprint * GAIT.sprint.to, cd = ru ? .5 / ru.d : p.wk ? v0 / p.wk : cadence(v0), T = Math.min(.5, to / Math.max(.6, cd));
+  const ru0 = p.ru && p.ru.K.up && (!p.ru.on || p.ru.t < p.ru.E[0].t - .3) ? p.ru : null;
   for (let i = 0; i < 2; i++) {
-    const L = R.legs[i], f = F.f[i], lowR = Math.min(L.heel[2], L.toe[2]) - 2.1, u = ((p.ph / TAU + i * .5) % 1 + 1) % 1, sw = v0 > 40 && !(p.gk && !p.free) && !(p.fin && p.fin.K && !p.fin.up) && u > to + .04 && u < .95, k = L.toe[2] < L.heel[2] - .8 ? 'toe' : 'heel', hr = W(L.heel), tr = W(L.toe), q = [hr, tr];
+    const L = R.legs[i], f = F.f[i], lowR = Math.min(L.heel[2], L.toe[2]) - 2.1, u = ((p.ph / TAU + i * .5) % 1 + 1) % 1, sw = (ru || v0 > 40) && !(p.gk && !p.free) && !(p.fin && p.fin.K && !p.fin.up) && u > to + .04 && u < .95, k = L.toe[2] < L.heel[2] - .8 ? 'toe' : 'heel', hr = W(L.heel), tr = W(L.toe), q = [hr, tr];
     // (sw: this leg's coming through, whatever it brushes on the way) how it would slide, left alone
     if (f.r && lowR < FT.low && st && !sw) { const j = k === 'toe' ? 1 : 0, g = Math.min(1, 14 * dt); f.s[0] += ((q[j][0] - f.r[j][0]) / dt - f.s[0]) * g; f.s[1] += ((q[j][1] - f.r[j][1]) / dt - f.s[1]) * g; } f.r = q; f.w += dt;
     const ball = C && (C.K === 'R' ? 0 : 1) === i;   // (this foot's busy with the ball)
     if (f.on && (!st || ball || sw || lowR > 1.1)) { f.on = null; f.w = 0; }
+    // (taking up his stance before a run-up: one foot steps out to it, then the other)
+    if (f.on && ru0 && ru0.so === ((i === 0) !== ru0.L ? 0 : 1) && ru0.tw > .5 && F.f[1 - i].on) { ru0.so++; f.on = null; f.w = 0; }
     const dir = vN(sub(L.toe, L.heel)); let D = dir;
     if (!f.on && st && !ball && !sw && lowR < FT.low && (f.w > .24 || f.cl)) { const j = k === 'toe' ? tr : hr; f.on = { k, x: j[0] + f.o[0], y: j[1] + f.o[1] }; }
     if (lowR > 1.1) f.cl = true;
@@ -3323,14 +3326,14 @@ function kneeTo(L, fw) {
 }
 function locoPose(p) {
   if (p.gk && !p.free) return locoPoseKeeper(p);
-  const m = p.mv, g = ease(m / .14), W = gaitMix(m), ph = p.ph / TAU;
+  const ru = p.ru && p.ru.on ? p.ru : null, m = ru ? ru.mix : p.mv, g = ease(m / .14), W = gaitMix(m), ph = p.ph / TAU;   // (ru: a run-up, step by step)
   const P = mk({});
   const mix = f => W.walk * f(GAIT.walk) + W.run * f(GAIT.run) + W.sprint * f(GAIT.sprint);
   for (const [K, off] of [['R', 0], ['L', .5]]) {
     const t = ph + off, sa = Math.sin(TAU * (t - .17));     // the arm swings with the other leg: furthest forward as this leg is furthest back
     P['th' + K] = g * mix(G => gaitCurve(G.th, t)) * D2R;
-    if (p.wk) P['th' + K] = .16 + (P['th' + K] - .16) * WKA.k;
-    P['kn' + K] = .1 + g * (mix(G => gaitCurve(G.kn, t)) * D2R - .1);
+    if (p.wk && !ru) P['th' + K] = .16 + (P['th' + K] - .16) * WKA.k; else if (ru) P['th' + K] = .16 * g + (P['th' + K] - .16 * g) * ru.amp;   // (as long a step as he's taking)
+    P['kn' + K] = .1 + g * (mix(G => gaitCurve(G.kn, t)) * D2R - .1) * (ru ? lerp(.45 + .4 * ru.q, 1, Math.min(1, ru.amp)) : 1);
     // the leg isn't on a rail: it swings out a touch as it comes through, then in, so the foot lands under the body
     const to = mix(G => G.to), u = ((t % 1) + 1) % 1, swing = u > to ? Math.sin(Math.PI * (u - to) / (1 - to)) : 0;
     P['ab' + K] = .08 + g * (mix(G => G.ab) - .08 + .05 * swing);
@@ -3345,7 +3348,7 @@ function locoPose(p) {
   // the body: leans into the run, further as he drives forward, back as he brakes, and into the turn
   const acc = clamp(p.aF / 2500, -1, 1), turn = clamp((p.tr || 0) * hyp(p.vx, p.vy) * M_PER_U / 40, -1, 1);
   P.pit = g * (mix(G => G.lean) + .16 * Math.max(0, acc) * Math.min(1, m) - .22 * Math.max(0, -acc) * Math.min(1, m));
-  P.rol = g * (turn * .2 + Math.sin(TAU * ph * 2) * mix(G => G.roll));
+  P.rol = g * (turn * .2 + Math.sin(TAU * ph * 2) * mix(G => G.roll) * (ru && ru.L ? -1 : 1));
   // the bounce: up off the ground in the flight between steps (a walk has none: the legs lift him on their own)
   const step = (ph * 2) % 1, to = mix(G => G.to) * 2, fl = to < 1 && step > to ? Math.sin(Math.PI * (step - to) / (1 - to)) : 0;
   P.bob = g * fl * (W.run * GAIT.run.bob + W.sprint * GAIT.sprint.bob);
@@ -3486,7 +3489,7 @@ function poseOf(p, draw) {
   // (head down, but the legs keep walking)
   if (p.sw > .001) { const L = LEGS.map(k => P[k]), w = Math.min(1, p.mv * 5); blend(P, POSE.sad, p.sw); LEGS.forEach((k, i) => { P[k] = lerp(P[k], L[i], k[0] === 'a' && k[1] === 'T' ? w * .55 : w); }); }
   blend(P, POSE.stag, p.tw);
-  blend(P, POSE.air, p.jw);
+  if (!p.ru) blend(P, POSE.air, p.jw);
   if (st === 'tackle') { const w = ease(prog / .3) * (1 - ease((prog - .7) / .3)); blend(P, POSE.tackle, w); act = w; }
   else if (st === 'slide') { const w = ease(prog / .15); blend(P, POSE.slide, w); act = w; }
   else if ((st === 'hurt' || st === 'fallen' || st === 'getup' && p.gKind === 'fallen') && p.fl) { blend(P, fallPose(p), ease(p.fl.t / .1)); act = 1; }
@@ -3507,6 +3510,7 @@ function poseOf(p, draw) {
   if (p.limp > 0 && st === 'run') limpLayer(p, P);
   if (p.re && st === 'run') reactLayer(p, P);
   if (p.act && st === 'run') actLayer(p, P);
+  if (p.ru && st === 'run') act0 = Math.max(act0, ruLayer(p, P));
   if (p.fin && st === 'run') act0 = Math.max(act0, finLayer(p, P));
   act = Math.max(act, act0, p.gk ? distLayer(p, P) : 0, p.gk ? parryLayer(p, P) : 0, p.gk ? loadLayer(p, P) : 0, p.gk ? saveLayer(p, P) : 0, windLayer(p, P), kickLayer(p, P), headLayer(p, P), reachLayer(p, P));
   const k = Math.min(1, act);
@@ -3636,7 +3640,8 @@ function body(p, dt) {
   if ((p.wind || p.tap) && b.owner !== p && !(p.wind && p.wind.pen)) { p.wind = null; p.tap = null; }
   p.mv += ((run ? sp / RUN : 0) - p.mv) * Math.min(1, 12 * dt);
   // a keeper in his stance shuffles: short quick steps rather than strides
-  if (run && sp > 8) p.ph = (p.ph + (p.gk && !p.free ? sp / (p.gw > .4 ? 9 + .22 * sp : 26 + .46 * sp) : p.wk ? sp / p.wk : cadence(sp)) * TAU * dt) % TAU;
+  if (p.ru) { const R = p.ru; R.b += dt; if (!R.on) R.tw = clamp(R.tw + (sp < 9 && !p.plw ? 4 : -4) * dt, 0, 1); if (!R.tw) R.so = 0; }
+  if (run && sp > 8 && !(p.ru && p.ru.on)) p.ph = (p.ph + (p.gk && !p.free ? sp / (p.gw > .4 ? 9 + .22 * sp : 26 + .46 * sp) : p.wk ? sp / p.wk : cadence(sp)) * TAU * dt) % TAU;
   // how hard he's speeding up or slowing down, and how sharply he's turning (for the lean)
   if (dt > 0) {
     const kA = Math.min(1, 6 * dt), hd = sp > 25 ? Math.atan2(p.vy, p.vx) : null;
@@ -3755,13 +3760,13 @@ function pensTick(dt) {
   if (kp.state === 'run' && kp.ka && kp.ka.plan) keeperMotor(kp, dt);
   if (P.humanShoots) { penTell(P, dt); penShoot(P, dt); }
   if (P.stage === 'aim') {
+    if (!P.humanShoots && !sh.ru) { P.sd = (sh.st && sh.st.foot === 'L' ? 1 : -1) * P.s; sh.ru = ruMake(P, ruPick(P)); }
     if (!P.humanShoots && P.t > P.plan.delay) { P.shot = { aimY: P.plan.aimY, power: P.plan.power }; P.stage = 'runup'; P.t = 0; }
   } else if (P.stage === 'runup') {
-    const tx = b.x - 9 * P.s, ty = b.y + 5;
-    moveTo(sh, tx, ty, false);
+    const hit = ruGo(P, dt);
     if (!P.aiDive && P.t > .25) { const right = Math.sign(P.shot.aimY - CY) || 1, central = Math.abs(P.shot.aimY - CY) < 18; P.aiDive = { side: Math.random() < kp.team.sk.penGuess ? (central ? 0 : right) : (Math.random() < .5 ? (central ? right : -right) : (central ? -right : 0)), at: 0 }; }
-    if (hyp(sh.x - tx, sh.y - ty) < 7 || P.t > 1) {
-      sh.face = Math.atan2(P.shot.aimY - b.y, P.gx - b.x);
+    if (hit) {
+      sh.ru = null; sh.face = Math.atan2(P.shot.aimY - b.y, P.gx - b.x);
       penKick(sh, P.shot); P.stage = 'flight'; P.t = 0; P.kickAt = S.now;
       if (P.aiDive) P.aiDive.at = S.now + rnd(-.01, .04);   // a keeper facing a penalty goes as it's struck (he has guessed)
     }
@@ -3792,7 +3797,7 @@ function pensTick(dt) {
   wIdle(P, dt); physicsPlayers(dt);
   if (kp.state === 'run' && P.stage !== 'flight' && P.stage !== 'result') kp.y = clamp(kp.y, CY - GW * .2, CY + GW * .2);
   { const o = P.cel ? P.sv && KACT[P.sv] && KACT[P.sv].far || 90 : 34; kp.x = P.s > 0 ? clamp(kp.x, PW - o, PW - 2) : clamp(kp.x, 2, o); }   // (celebrating, he can come out)
-  if (P.stage === 'aim' && !P.humanShoots) { sh.x = pX(P, PW - SPOT - 48); sh.y = CY + 16; }
+  if (P.stage === 'aim' && !P.humanShoots && sh.ru) { sh.x = P.mx; sh.y = P.my; }
   ballTick(dt);
   bodies(dt); hBall(P);
 }
@@ -3874,11 +3879,11 @@ function keepStart(P) {
   const L = SAVE[S.diff] || SAVE.normal, sh = P.shooter, mid = Math.random() < L.mid, side = mid ? 0 : Math.random() < .5 ? -1 : 1;
   P.fp = { y: CY, z: 26, vy: 0, vz: 0, ty: CY, tz: 26, L, got: false, k: 9 };
   P.aim = { y: mid ? rnd(-16, 16) : side * rnd(L.near, L.far), z: Math.random() < .45 ? rnd(1, 8) : rnd(8, L.hi) };
-  P.rs = L.tell ? side : Math.floor(Math.random() * 3) - 1;      // he comes in from one side or straight; on Easy he shoots the way he's running
-  P.land = P.inAt = null; P.kickAt = 0; P.stage = 'wait'; P.sd = P.rs ? -P.rs : 1; P.mx = pX(P, PW - SPOT - 58); P.my = CY - P.rs * 38 + (P.rs ? 0 : 6);
+  P.rs = L.tell ? side : Math.floor(Math.random() * 3) - 1;      // on Easy he shoots the way he's running
+  P.land = P.inAt = null; P.kickAt = 0; P.stage = 'wait'; P.sd = (sh.st && sh.st.foot === 'L' ? 1 : -1) * P.s; const R = ruMake(P, ruPick(P), L.tell ? (P.rs ? P.rs === -P.sd ? 36 : -15 : 4) : null);
   P.crit = penCrit(P); P.beat = 0; P.slow = 0; P.blown = P.dvd = P.fpDone = false; P.go = P.plan.delay + .5 + (P.crit ? .9 : 0); P.stop = 0; P.cel = null; P.br = .9; P.bo = false; P.stp = -1;
   if (P.crit && !S.demo) { const w = g => { const k = P.kicks.map(a => a.slice()); k[P.shootT].push(g); return pensWinner(k); }; if (P.match) banner('BIG SAVE', 'needed here'); else banner('SAVE THIS', w(false) === 1 - P.shootT ? 'to win it' : 'or you\'re out'); }
-  placePlayer(sh, P.mx, P.my, Math.atan2(CY - P.my, 58 * P.s)); sh.act = { K: HANDS.pen.breath, t: 0, dur: 1.9 };
+  placePlayer(sh, P.mx, P.my, Math.atan2(CY - P.my, pX(P, PW - SPOT) - P.mx)); sh.ru = R; sh.act = { K: HANDS.pen.breath, t: 0, dur: 1.9 };
 }
 // him: he waits for the whistle, runs up and hits it
 function penFace(P, dt) {
@@ -3890,18 +3895,15 @@ function penFace(P, dt) {
     if (P.crit) { P.beat -= dt; if (P.beat <= 0) { P.beat = .7; penBeat(P, 1); crowdEvent('chance', P.shootT, P.s > 0 ? 1 : 0); } }
     if (P.t > P.go) { P.stage = 'go'; P.t = 0; P.beat = .12; sh.act = null; ambLevel(.012); $('hint').classList.add('off'); }
   } else if (P.stage === 'go') {
-    const tx = b.x - 9 * P.s, ty = b.y + P.sd * 5, dx = tx - sh.x, dy = ty - sh.y, d = hyp(dx, dy) || 1, v = Math.min(160, 45 + P.t * 125);
-    sh.dvx = dx / d * v; sh.dvy = dy / d * v; sh.faceTo = Math.atan2(b.y - sh.y, b.x + 30 * P.s - sh.x);
+    const hit = ruGo(P, dt);
     // all you can hear: your own heart, and his boots
     P.beat -= dt; if (P.beat <= 0) { P.beat = .5; penBeat(P, P.crit ? 1.25 : .7); }
     { const k = Math.floor(sh.ph / Math.PI); if (k !== P.stp) { P.stp = k; sfx('step', .5 + Math.min(.6, P.t * .5)); } }
-    if (d < 34 && !sh.wind) sh.wind = { t: 0, dur: .17, pen: true };
-    if (sh.wind) sh.wind.t += dt;
-    if (d > 7 && P.t < 1.8) return;
+    if (!hit) return;
     const off = P.fp.y - CY; if (Math.abs(off) > 30 && Math.random() < L.flip) A.y = -Math.sign(off) * rnd(L.near, L.far);   // (you've gone early: he's seen it)
     const y = CY + A.y + (Math.random() + Math.random() + Math.random() - 1.5) * 2 * L.slop, spin = rnd(-1, 1) * L.curl;
     P.T = L.T * rnd(.94, 1.06); const [vx, vy, vz] = penSolve(y, A.z, P.T, spin);
-    sh.wind = null; sh.eye = null; kick(sh, vx, vy, vz, null); b.spin = spin; sh.vx *= .5; sh.vy *= .5; sfx('boom', P.crit ? 1.15 : 1); crowdPlay('gasp', .5);
+    sh.ru = null; sh.eye = null; kick(sh, vx, vy, vz, null); b.spin = spin; sh.vx *= .5; sh.vy *= .5; sfx('boom', P.crit ? 1.15 : 1); crowdPlay('gasp', .5);
     P.stage = 'flight'; P.t = 0; P.kickAt = S.now; ambLevel(.05); P.land = L.tell ? fpLand(P) : null;
   }
 }
@@ -5091,15 +5093,149 @@ function penStake(P) {
 }
 const penBeat = (P, v) => { sfx('heart', v); P.th = S.now; };
 const penThump = P => P && P.crit && P.th != null ? Math.max(0, 1 - Math.abs(S.now - P.th) / .3) : 0;
+// ----- the run-up -----
+// Each one is a list of real steps: [how long (units), how long it takes (s), kind, how long he waits after it]. His feet come down exactly once a
+// step, the last step is always the standing foot beside the ball, and he starts wherever the steps take him back to. Written for a right-footer; a
+// left-footer gets its exact mirror (P.sd). It never changes the shot: where it goes and how fast is settled before he moves.
+// kind: q quick little steps on his toes   l a long bounding stride   h a hop   f lands and holds it there, the other leg hanging
+// a: the angle he comes in from (degrees)   e: the angle he's running at by the ball (it bends in between)   wait: stands there first
+// up: how he stands before it   ey: 'gk' never looks at the ball   tl: how upright he is   s: the strike (place, laces)
+// lk: looks at the keeper from this step to that one, and at the ball for the rest   arms: out for balance in the hop   same: never varies   w: who does it (st: his stats, p: him)
+const RU = {
+  // straight
+  calm:    { a: 12, s: 'place', st: [[20, .28], [24, .25], [28, .235], [36, .235]], hit: .12, w: s => 1 + (s.cmp - 60) / 25 },
+  long:    { a: 14, s: 'laces', up: 'still', st: [[20, .26], [29, .22], [36, .2], [42, .19], [46, .195]], hit: .085, w: s => 1 + (s.pow - 66) / 9 },
+  two:     { a: 13, s: 'place', st: [[27, .25], [43, .21]], hit: .1, w: s => 1 + (s.cmp - 62) / 22 },
+  // angled
+  classic: { a: 30, s: 'laces', st: [[19, .28], [27, .235], [33, .21], [38, .2], [43, .21]], hit: .095, w: () => 2.2 },
+  wide:    { a: 54, e: 40, s: 'place', st: [[18, .29], [25, .245], [30, .225], [33, .215], [40, .225]], hit: .11, w: s => 1 + (s.cur - 62) / 14 },
+  curved:  { a: 66, e: 8, s: 'laces', st: [[17, .28], [24, .24], [29, .22], [33, .205], [36, .2], [42, .21]], hit: .095, w: s => 1 + (s.cur - 64) / 14 },
+  // stutter
+  stutter: { a: 27, s: 'place', ey: 'gk', st: [[22, .26], [32, .215], [16, .17, 'f', .34], [29, .2], [43, .21]], hit: .105, w: s => 1 + (s.cmp - 60) / 13 },
+  patter:  { a: 24, s: 'place', st: [[20, .26], [28, .22], [9, .115, 'q'], [7, .105, 'q'], [6, .1, 'q'], [6, .1, 'q'], [8, .105, 'q'], [29, .2], [42, .21]], hit: .105, w: s => 1 + (s.cmp - 62) / 16 },
+  sss:     { a: 28, s: 'laces', st: [[16, .54], [17, .54], [32, .21], [38, .19], [46, .195]], hit: .085, w: s => 1 + (s.fin - 62) / 20 },
+  // hop
+  skip:    { a: 26, s: 'place', st: [[20, .27], [28, .23], [20, .27, 'h'], [27, .2], [41, .22]], hit: .11, w: s => 1 + (s.cmp - 64) / 16 },
+  hop:     { a: 20, s: 'place', ey: 'gk', st: [[19, .28], [27, .235], [31, .215], [18, .42, 'h'], [43, .215]], hit: .1, w: s => 1 + (s.cmp - 66) / 14 },
+  // slow
+  burst:   { a: 24, s: 'laces', up: 'hips', st: [[18, .46], [19, .44], [21, .36], [33, .205], [40, .19], [46, .195]], hit: .085, w: s => 1 + (s.pow - 66) / 16 },
+  tiptoe:  { a: 18, s: 'place', tl: .5, st: [[8, .25, 'q'], [8, .24, 'q'], [8, .23, 'q'], [8, .21, 'q'], [8, .19, 'q'], [8, .165, 'q'], [9, .14, 'q'], [29, .21], [42, .215]], hit: .105, w: s => .5 + (s.cmp - 62) / 22 },
+  // quick on his toes, and long strides
+  tipgo:   { a: 22, s: 'laces', tl: .6, st: [[6, .115, 'q'], [7, .105, 'q'], [7, .1, 'q'], [7, .095, 'q'], [7, .095, 'q'], [8, .1, 'q'], [46, .27, 'l'], [52, .265, 'l'], [44, .21]], hit: .085, w: s => 1 + (s.pow - 66) / 11 },
+  gotip:   { a: 26, s: 'place', tl: .5, st: [[24, .26], [48, .28, 'l'], [48, .27, 'l'], [10, .115, 'q'], [7, .1, 'q'], [6, .095, 'q'], [6, .095, 'q'], [7, .1, 'q'], [38, .21]], hit: .105, w: s => 1 + (s.cmp - 62) / 13 },
+  mixed:   { a: 30, s: 'place', tl: .5, st: [[6, .11, 'q'], [7, .1, 'q'], [8, .1, 'q'], [46, .275, 'l'], [10, .11, 'q'], [7, .095, 'q'], [7, .095, 'q'], [48, .265, 'l'], [42, .215]], hit: .1, w: s => 1 + (s.cur - 62) / 12 },
+  // attitude
+  eyes:    { a: 32, s: 'place', ey: 'gk', tl: 1, up: 'still', st: [[19, .31], [22, .29], [24, .27], [27, .25], [37, .235]], hit: .115, w: s => 1 + (s.cmp - 64) / 14 },
+  stare:   { a: 22, s: 'laces', up: 'wide', wait: .75, st: [[25, .23], [35, .2], [42, .185], [46, .195]], hit: .085, w: s => 1 + (s.pow - 68) / 14 },
+  // one man's own (RUO says whose): nobody else does these
+  showman: { a: 18, s: 'laces', up: 'proud', wait: .7, tl: .9, lk: [0, 3], st: [[17, .47], [17, .46], [17, .42], [22, .3], [36, .2], [44, .185], [47, .195]], hit: .083 },   // a wide stance, a slow walk with his eyes on the keeper, then he explodes
+  bounce:  { a: 20, s: 'place', tl: .5, lk: [4, 4], arms: 1, st: [[18, .3], [22, .27], [25, .255], [24, .27], [34, .36, 'h']], hit: .15 },   // a trot, then a big hop that lands beside the ball: he looks up in the air and rolls it
+  skiphop: { a: 30, s: 'place', lk: [4, 4], st: [[20, .27], [28, .225], [34, .205], [32, .2], [34, .29, 'h']], hit: .105 },   // the same idea, quicker and flatter
+  dainty:  { a: 16, s: 'place', ey: 'gk', tl: .8, st: [[30, .27], [36, .25], [20, .2], [10, .14, 'q'], [4.5, .125, 'q'], [4.5, .125, 'q'], [4.5, .125, 'q'], [4.5, .125, 'q'], [4.5, .125, 'q'], [4.5, .125, 'q'], [4.5, .125, 'q'], [4.5, .115, 'q'], [4.5, .115, 'q'], [4.5, .115, 'q'], [4.5, .115, 'q'], [4.5, .115, 'q'], [4.5, .115, 'q'], [4.5, .115, 'q'], [30, .205], [43, .205]], hit: .095 },   // two big steps, then no end of tiny ones, then he goes
+  linger:  { a: 42, e: 22, s: 'place', ey: 'gk', st: [[19, .29], [25, .25], [18, .21], [14, .21], [12, .22, 'f', .26], [27, .21], [40, .215]], hit: .115 },   // slows right down, nearly stops, waits for the keeper
+  nolook:  { a: 12, s: 'place', ey: 'gk', up: 'still', wait: .55, tl: 1, st: [[26, .46], [36, .32]], hit: .15 },   // two slow steps and never a look at the ball
+  machine: { a: 28, s: 'laces', up: 'still', wait: .35, same: 1, lk: [3, 4], st: [[20, .28], [27, .24], [33, .215], [12, .15, 'q'], [12, .15, 'q'], [38, .205], [46, .195]], hit: .085 },   // exactly the same every time, with a little stutter
+  glide:   { a: 50, e: 20, s: 'place', lk: [4, 8], st: [[17, .28, 'h'], [17, .28, 'h'], [30, .23], [33, .21], [11, .12, 'q'], [10, .12, 'q'], [10, .13, 'q'], [14, .2, 'f', .24], [26, .22], [38, .225]], hit: .12 },   // two skips, three short steps, a stop with his head up
+  stroll:  { a: 44, e: 36, s: 'place', tl: .35, lk: [2, 9], st: [[20, .37], [22, .36], [21, .38], [32, .32]], hit: .145 },   // four steps, hardly more than a walk
+  lazy:    { a: 22, s: 'place', ey: 'gk', up: 'hips', wait: .5, tl: .9, st: [[17, .44], [19, .42], [20, .4], [12, .24, 'f', .4], [25, .27], [35, .25]], hit: .14 }   // in no hurry at all, and a stop to see what the keeper does
+};
+// whose they are: team and shirt number
+const RUO = { POR9: 'showman', POR7: 'showman', POR8: 'skiphop', ITA8: 'bounce', ITA9: 'lazy', FRA8: 'dainty', BRA10: 'linger', ENG9: 'machine', ENG10: 'nolook', GER9: 'glide', ARG10: 'stroll' };
+// hit: from the standing foot landing to the ball going (the harder he's running, the quicker)
+const RUS = { d: 16, nat: [15.4, 23.6] };   // d: how far he travels in that time   nat: a step at a walk and at a run
+let ruOnly = null, ruTm = null;    // (for testing: everybody does this one, at this pace)
+// which one: every player has a favourite and another he sometimes does, picked by his stats and always the same two. Never the last one seen again
+function ruPick(P) {
+  const p = P.shooter; if (ruOnly) return ruOnly;
+  const o = RUO[p.team.d.c + p.num]; if (o) return ruLast = o;
+  if (!p.ruk) {
+    const s = p.st || { fin: 60, pow: 65, cur: 60, lng: 60, cmp: 60 }, g = seeded(p.team.ti * 613 + p.num * 97 + 11); g(); g();
+    const L = Object.keys(RU).filter(k => RU[k].w).map(k => [k, clamp(RU[k].w(s, p), .25, 3)]), deal = () => { let r = g() * L.reduce((a, q) => a + q[1], 0); for (let i = 0; i < L.length; i++) { r -= L[i][1]; if (r <= 0) return L.splice(i, 1)[0][0]; } return L.pop()[0]; };
+    p.ruk = [deal(), deal()];
+  }
+  let k = p.ruk[wR() < .7 ? 0 : 1]; if (k === ruLast) k = p.ruk[p.ruk[0] === k ? 1 : 0]; return ruLast = k;
+}
+let ruLast = null;
+// across: (Easy, when you're in goal) the way he runs is the way he'll shoot, so that decides the angle
+function ruMake(P, k, across) {
+  const sh = P.shooter, b = S.ball, K = RU[k], sd = P.sd, tm = ruTm || (sh.rut || (sh.rut = .94 + .13 * seeded(sh.team.ti * 331 + sh.num * 53 + 7)())) * (K.same ? 1 : .97 + .06 * wR()), w0 = (K.wait || 0) * tm, N = [[w0, 0]], E = []; let t = w0, s = 0;   // (tm: some do everything quicker than others, and nobody does it quite the same twice)
+  for (const [len, d0, kind, h0] of K.st) { const d = d0 * tm, hold = (h0 || 0) * tm; E.push({ t, d, len, kind, u0: E.length && E[E.length - 1].hold ? .25 : 0, hold: hold || 0 }); t += d; s += len; N.push([t, s]); if (hold) { t += hold; s += 2.5; N.push([t, s]); } }
+  const plant = t, hit = K.hit * tm; t += hit; s += RUS.d; N.push([t, s]);
+  // speeds at each of those moments, so it's one smooth movement that never goes backwards
+  const n = N.length, sl = [], m = []; for (let i = 0; i < n - 1; i++) sl.push((N[i + 1][1] - N[i][1]) / (N[i + 1][0] - N[i][0]));
+  for (let i = 0; i < n; i++) m.push(i === 0 ? 0 : i === n - 1 ? sl[n - 2] : 2 * sl[i - 1] * sl[i] / (sl[i - 1] + sl[i]));
+  // the line: back from the ball (u) and out to his side (v), bending from the way he sets off to the way he arrives
+  const R0 = Math.PI / 180, a = (across != null ? across : K.a) * R0, e = (across != null ? across * .6 : K.e != null ? K.e : K.a) * R0, dir = q => [Math.cos(q), Math.sin(q)], [cu, cv] = dir(e), [au, av] = dir(a);
+  let D = s, pts; for (let i = 0; i < 6; i++) { const c = D * .5, A = [cu * c, cv * c], B = [A[0] + au * c, A[1] + av * c]; let L = 0, o = [0, 0]; pts = [[0, 0, 0]]; for (let j = 1; j <= 40; j++) { const q = j / 40, x = 2 * q * (1 - q) * A[0] + q * q * B[0], y = 2 * q * (1 - q) * A[1] + q * q * B[1]; L += hyp(x - o[0], y - o[1]); o = [x, y]; pts.push([L, x, y]); } D *= s / L; }
+  const R = { k, K, E, N, m, T: t, plant, hit, len: s, pts, t: 0, on: false, i: -1, mix: 0, amp: 1, q: 0, h: 0, sw: 0, tw: 0, so: 0, b: 0, d: 0, lk: K.ey === 'gk' || K.lk && !K.lk[0] ? 1 : 0, L: sd * P.s > 0, at: null };
+  R.at = q => { const g = R.len - q; let i = 1; while (i < pts.length - 1 && pts[i][0] < g) i++; const A = pts[i - 1], B = pts[i], w = (g - A[0]) / (B[0] - A[0] || 1); return [b.x - P.s * (9 + lerp(A[1], B[1], w)), b.y + sd * (7 + lerp(A[2], B[2], w))]; };
+  sh.ru = R; [P.mx, P.my] = R.at(0); R.ph0 = (R.L ? 0 : Math.PI) - K.st.length * Math.PI;
+  return R;
+}
+// how far along he is at time t
+function ruAt(R, t) { const N = R.N; if (t <= N[0][0]) return 0; if (t >= R.T) return R.len; let i = 0; while (i < N.length - 2 && N[i + 1][0] < t) i++; const h = N[i + 1][0] - N[i][0], u = (t - N[i][0]) / h, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * N[i][1] + (u3 - 2 * u2 + u) * h * R.m[i] + (3 * u2 - 2 * u3) * N[i + 1][1] + (u3 - u2) * h * R.m[i + 1]; }
+// off he goes. True when his foot meets the ball
+function ruGo(P, dt) {
+  const sh = P.shooter, R = sh.ru, b = S.ball;
+  if (!R.on) { R.on = true; R.t = 0; const o = R.at(0); R.o = [sh.x - o[0], sh.y - o[1]]; }
+  R.t += dt; const t = R.t, E = R.E; let i = 0; while (i < E.length - 1 && t >= E[i + 1].t) i++;
+  const c = E[i], z = R.o ? 1 - ease(t / .5) : 0, [x, y] = R.at(ruAt(R, t)), v = (ruAt(R, t) - ruAt(R, t - dt)) / dt;
+  sh.stagger = 0; sh.vx = sh.dvx = (x + R.o[0] * z - sh.x) / dt; sh.vy = sh.dvy = (y + R.o[1] * z - sh.y) / dt;
+  // where he is in his stride: half a cycle a step, held part of the way through the next one if he stops on it
+  const u = (t - c.t) / c.d; let f = i + (u <= 1 ? c.u0 + (1 - c.u0) * clamp(u, 0, 1) : 1 + (c.hold ? .25 * ease((u - 1) * c.d / Math.min(.16, c.hold)) : Math.min(.5, (t - R.plant) / R.hit * .5)));
+  sh.ph = ((R.ph0 + f * Math.PI) % TAU + TAU) % TAU;
+  if (i !== R.i && t >= c.t) { R.i = i; if (c.kind === 'h') sh.jvz = GRAV * c.d * .5; }
+  if (c.kind === 'l' && R.up !== i && u > .3) { R.up = i; sh.jvz = GRAV * c.d * .3; }   // (off the ground for most of the stride)
+  const held = c.hold && u > 1, q = c.kind === 'q' ? 1 : 0, mv = t < E[0].t ? 0 : held ? .42 : c.kind === 'h' ? .6 : q ? .5 : c.kind === 'l' ? 1.25 : clamp(v / RUN, .2, 1.45), run = clamp((mv - .3) / .4, 0, 1), k = 1 - Math.exp(-14 * dt);
+  R.mix += (mv - R.mix) * k; R.amp += (clamp(c.len / lerp(RUS.nat[0], RUS.nat[1], run), .4, c.kind === 'l' ? 1.5 : 1.35) - R.amp) * k; R.q += (q - R.q) * k; R.h = c.kind === 'h' && u < 1 ? Math.sin(Math.PI * clamp(u, 0, 1)) : R.h * (1 - k);
+  R.d = c.d; R.sw = ease((t - R.plant + c.d * .72) / (c.d * .5)); R.down = ease((t - R.plant + .5) / .3);
+  // he faces the way he's running, and squares up to the ball for the last couple of steps
+  const l = ease((t - R.plant + .55) / .4), hd = Math.atan2(b.y - sh.y, b.x + 6 * P.s - sh.x), g = Math.atan2(CY - sh.y, P.gx - sh.x); sh.faceTo = hd + angDiff(hd, g) * .45 * l;
+  if (R.K.lk) { const see = i >= R.K.lk[0] && i <= R.K.lk[1]; R.lk += (see - R.lk) * (1 - Math.exp(-11 * dt)); sh.eye = see ? { x: P.gx, y: CY } : null; } else if (R.K.ey !== 'gk' && l > .3) sh.eye = null;
+  return t >= R.T - dt * .5;
+}
+// what it does to the way he's drawn: how he stands before it, the little steps, the hop, and the leg going back and through the ball
+const RUP = (() => {
+  const st = o => mk(Object.assign({ aAR: .2, aAL: .2, aKR: .15, aKL: .15 }, o));
+  const place = [[-.34, st({ pit: .12, thR: -.1, knR: .7, thL: .6, knL: .75, aTR: -.2, aAR: .4, aKR: .6, aTL: .5, aAL: .5, aKL: .6 })],
+    [-.12, st({ pit: .06, rol: -.1, thR: -.62, knR: 1.2, abR: .16, thL: .56, knL: .24, abL: .12, aTR: -.45, aAR: .6, aKR: .45, aTL: .85, aAL: .85, aKL: .4, ptw: .28, tw: -.12 })],
+    [-.05, st({ pit: .1, rol: -.13, thR: -.42, knR: 1.32, abR: .18, thL: .24, knL: .48, abL: .1, aTR: -.4, aAR: .7, aKR: .4, aTL: .75, aAL: .95, aKL: .35, ptw: .14, tw: -.06 })],
+    [0, st({ pit: .1, rol: -.13, thR: .4, knR: .66, abR: .1, thL: -.04, knL: .46, abL: .1, aTR: -.35, aAR: .7, aKR: .4, aTL: .6, aAL: .85, aKL: .4, ptw: -.1 })]];
+  const laces = [[-.34, st({ pit: .16, thR: -.15, knR: .8, thL: .75, knL: .8, aTR: -.3, aAR: .5, aKR: .7, aTL: .6, aAL: .6, aKL: .6 })],
+    [-.12, st({ pit: .02, rol: -.14, thR: -.98, knR: 1.45, abR: .14, thL: .62, knL: .22, abL: .14, aTR: -.75, aAR: .8, aKR: .4, aTL: 1.05, aAL: 1.1, aKL: .3, ptw: .42, tw: -.2 })],
+    [-.05, st({ pit: .12, rol: -.17, thR: -.66, knR: 1.78, abR: .14, thL: .26, knL: .5, abL: .1, aTR: -.6, aAR: .9, aKR: .35, aTL: .9, aAL: 1.15, aKL: .3, ptw: .2, tw: -.1 })],
+    [0, st({ pit: .16, rol: -.17, thR: .42, knR: .74, abR: .06, thL: -.05, knL: .48, abL: .1, aTR: -.6, aAR: .85, aKR: .4, aTL: .75, aAL: 1, aKL: .35, ptw: -.14 })]];
+  const chip = place.map(([t, q]) => [t, Object.assign({}, q, { thR: q.thR * .72, knR: q.knR * 1.02, pit: q.pit - .04 })]);
+  const up = a => a.map(([t, q]) => [t + .34, q]);
+  return { place: up(place), laces: up(laces), chip: up(chip),
+    hop: st({ pit: .04, thR: .42, knR: .95, abR: .12, thL: .3, knL: .72, abL: .12, aTR: .45, aAR: .75, aKR: .8, aTL: .45, aAL: .75, aKL: .8 }),
+    bal: st({ pit: .02, thR: .3, knR: 1, abR: .14, thL: .5, knL: .7, abL: .14, aTR: .1, aAR: 1.15, aKR: .35, aTL: .1, aAL: 1.2, aKL: .35 }), proud: st({ pit: -.08, hPit: -.05, abR: .6, abL: .6, aAR: .62, aAL: .62, aKR: .12, aKL: .12, shR: .8, shL: .8 }),
+    still: st({ pit: -.04, hPit: -.02, abR: .14, abL: .14, aAR: .24, aAL: .24, shR: .4, shL: .4 }), hips: st({ hip: 1, pit: -.01, hPit: 0, abR: .16, abL: .16 }),
+    wide: st({ pit: -.05, hPit: -.04, abR: .34, abL: .34, aAR: .42, aAL: .42, aKR: .22, aKL: .22, shR: .7, shL: .7 }) };
+})();
+function ruSwap(Q) { mirrorPose(Q); Q.ptw = -Q.ptw; Q.tw = -Q.tw; const a = Q.shR; Q.shR = Q.shL; Q.shL = a; return Q; }
+function ruLayer(p, P) {
+  const R = p.ru, K = R.K, F = Q => R.L ? ruSwap(Object.assign({}, Q)) : Q;
+  if (K.up) { const w = ease(R.tw) * (R.on ? 1 - ease((R.t - R.E[0].t + .05) / .3) : 1); if (w > 0) { const Q = Object.assign({}, F(RUP[K.up])); Q.pit += .014 * Math.sin(R.b * 2); blend(P, Q, w); } }
+  if (!R.on) return 0;
+  const go = ease((R.t - R.E[0].t) / .3);
+  P.pit = lerp(P.pit, -.02, (K.tl || 0) * .8 * go * (1 - R.sw)); P.hPit = lerp(P.hPit, lerp(-P.pit * .6 + .34, -P.pit * .95, R.lk), K.ey === 'gk' ? 1 : K.lk ? go : R.down);
+  if (R.q > .01) { P.toe = Math.max(P.toe, .62 * R.q); for (const s of ['R', 'L']) { P['th' + s] += .1 * R.q; P['kn' + s] += .16 * R.q; P['aA' + s] += .22 * R.q; P['aK' + s] = lerp(P['aK' + s], 1.15, R.q * .7); } }
+  if (R.h > .01) blend(P, F(K.arms ? RUP.bal : RUP.hop), Math.min(1, R.h * 1.5));
+  if (R.sw > 0) { const h = P.hPit, Q = keyPose(RUP[R.s || K.s], clamp((R.t - R.T) * .12 / R.hit + .34, 0, .34)); blend(P, F(Q), R.sw); P.hPit = h; }
+  return R.sw;
+}
 function penStart(P) {
   const sh = P.shooter, st = sh.st || {}, sd = (st.foot === 'L' ? 1 : -1) * P.s, L = PEN[S.diff] || PEN.normal;
-  P.L = L; P.sd = sd; P.stage = 'setup'; P.mx = pX(P, PW - SPOT - 62); P.my = CY + sd * 30; P.crit = penCrit(P); P.slow = 0; P.beat = 0; P.hold = 0; P.chip = false; P.why = ''; P.kd = null; P.ir = 0; P.th = null; P.odd = rnd(0, TAU); P.turn = rnd(.7, 1.4); P.tick = 3;
+  P.L = L; P.sd = sd; P.stage = 'setup'; P.vw = null; const R = ruMake(P, ruPick(P)); P.crit = penCrit(P); P.slow = 0; P.beat = 0; P.hold = 0; P.chip = false; P.why = ''; P.kd = null; P.ir = 0; P.th = null; P.odd = rnd(0, TAU); P.turn = rnd(.7, 1.4); P.tick = 3;
   if (P.crit && !S.demo) toast(penStake(P));
   // a good finisher gets a slower target, a cool one a steadier hand; a kick that decides it is harder on everyone
   const n = P.match ? 0 : P.kicks[P.shootT].length, pr = 1 + .05 * Math.min(4, n) + (P.crit ? .04 : 0);
   P.w = TAU / 2.75 * L.swing * lerp(1.14, .86, (st.fin || 60) / 99) * pr; P.sk = L.shake * lerp(1.4, .65, (st.cmp || 60) / 99) * pr;
   P.ph = Math.random() < .5 ? 0 : Math.PI; P.tgt = { y: CY, z: PEN.low }; P.seen = 0; P.tell = null;
-  placePlayer(sh, pX(P, PW - SPOT - 13), CY + sd * 2, P.s > 0 ? 0 : Math.PI); sh.plw = 1; P.keeper.pl = 0;
+  // (if his mark's a long way back he's already on his way there, so you're not kept waiting)
+  const mx = pX(P, PW - SPOT - 13), my = CY + sd * 2, md = hyp(P.mx - mx, P.my - my), w = Math.max(0, 1 - 74 / md); P.far = w > .15;
+  placePlayer(sh, P.far ? lerp(mx, P.mx, w) : mx, P.far ? lerp(my, P.my, w) : my, P.s > 0 ? 0 : Math.PI); sh.ru = R; if (P.far) P.t = .5; sh.plw = P.far ? 0 : 1; P.keeper.pl = 0;
 }
 // the keeper's lean. Every couple of seconds he makes up his mind again
 function penTell(P, dt) {
@@ -5134,13 +5270,13 @@ function penSolve(y, z, T, spin = 0) {
   return [vx, vy, vz];
 }
 // that's where it's going: off he runs
-function penSet(P) { const sh = P.shooter; P.T = P.chip ? .95 : SPOT / (840 + ((sh.st && sh.st.pow || 65) - 65) * 2.4); P.stage = 'run'; P.t = 0; sh.act = null; sfx('tick', .7); }
+function penSet(P) { const sh = P.shooter; P.T = P.chip ? .95 : SPOT / (840 + ((sh.st && sh.st.pow || 65) - 65) * 2.4); P.stage = 'run'; P.t = 0; sh.act = null; if (P.chip && sh.ru) sh.ru.s = 'chip'; sfx('tick', .7); }
 function penShoot(P, dt) {
   const sh = P.shooter, b = S.ball, G = P.tgt, btn = penBtn();
   if (P.kd != null && S.now >= P.kd) { P.kd = null; penDive(P); }
   if (P.stage === 'setup') {
     // puts it on the spot, then walks back to his mark without taking his eyes off the goal
-    sh.plw = P.t < .3 ? 1 : Math.max(0, 1 - (P.t - .3) / .28); sh.faceTo = Math.atan2(CY - sh.y, P.gx - sh.x);
+    sh.plw = P.far ? 0 : P.t < .3 ? 1 : Math.max(0, 1 - (P.t - .3) / .28); sh.faceTo = Math.atan2(CY - sh.y, P.gx - sh.x);
     if (P.t > .55) { const dx = P.mx - sh.x, dy = P.my - sh.y, d = hyp(dx, dy), v = Math.min(78, d * 6); if (d > 2) { sh.dvx = dx / d * v; sh.dvy = dy / d * v; } }
     if (P.t > .55 && hyp(P.mx - sh.x, P.my - sh.y) < 4 || P.t > 2.2 || btn && P.t > .15) {
       sh.plw = 0; sh.x = P.mx; sh.y = P.my; sh.vx = sh.vy = 0; P.stage = 'aim'; P.t = 0; sfx('whistle', 1); if (S.ref) S.ref.re = { k: 'whistle', t: 0, dur: .8 };
@@ -5173,14 +5309,11 @@ function penShoot(P, dt) {
       penSet(P);
     }
   } else if (P.stage === 'run') {
-    const tx = b.x - 9 * P.s, ty = b.y + P.sd * 7, dx = tx - sh.x, dy = ty - sh.y, d = hyp(dx, dy) || 1, v = Math.min(172, 70 + P.t * 330);
-    sh.dvx = dx / d * v; sh.dvy = dy / d * v; sh.faceTo = Math.atan2(b.y - sh.y, b.x + 30 * P.s - sh.x);
-    if (d < 34 && !sh.wind) sh.wind = { t: 0, dur: .17, pen: true };
-    if (sh.wind) sh.wind.t += dt;
-    if (d < 15 && !P.slowed) { P.slowed = true; P.slow = .3; }     // (for a blink, everything slows down)
-    if (d < 7 || P.t > 1.6) {
+    const hit = ruGo(P, dt), R = sh.ru;
+    if (R.T - R.t < .07 && !P.slowed) { P.slowed = true; if (P.crit) P.slow = .3; }     // (a big one: for a blink, everything slows down)
+    if (hit) {
       const [vx, vy, vz] = penSolve(G.y, Math.max(1, G.z - BR), P.T);
-      sh.wind = null; sh.eye = null; kick(sh, vx, vy, vz, null); sh.vx *= .5; sh.vy *= .5; sfx(P.chip ? 'chip' : 'shot'); P.slowed = false;
+      sh.ru = null; sh.eye = null; kick(sh, vx, vy, vz, null); sh.vx *= .5; sh.vy *= .5; sfx(P.chip ? 'chip' : 'shot'); P.slowed = false;
       if (P.tell && Math.random() < P.L.read) P.tell.side = Math.abs(G.y - CY) > 30 ? Math.sign(G.y - CY) : 0;   // (he's read it)
       penNote(P); P.stage = 'flight'; P.t = 0; P.kickAt = S.now; P.kd = S.now + (P.tell && P.tell.side ? P.L.late * rnd(.6, 1.4) : P.L.late * .5); P.stood = false; ambLevel(.05);
     }
@@ -5202,8 +5335,15 @@ function penCam(P) {
   if (P.fp) { keepCam(P); return; }
   const inn = P.stage === 'setup' ? 1 - ease(P.t / 1.3) : 0, go = P.stage === 'flight' || P.stage === 'result' ? ease((S.now - P.kickAt) / 1.1) : 0, asp = W / H;
   cam.pt = lerp(cam.pt || 0, P.stage === 'hold' || P.stage === 'run' ? 1 : 0, .06);
-  const x = pX(P, PW - SPOT - 345 - 80 * inn + 110 * go), z = 78 + 26 * inn - 10 * go, y = CY - P.sd * 16;
-  const fov = clamp(2 * Math.atan(Math.tan(11.2 * Math.PI / 180) * Math.max(1, 1.42 / asp)) * 180 / Math.PI - cam.pt * 1.3 - penThump(P) * .22, 13, 50);
+  // (he's always in the picture: a long run-up is seen from further back, zoomed in to match, so the goal looks the same size; an angled one from more behind him)
+  if (!P.kickAt || !P.vw) {
+    const bk = Math.abs(P.mx - pX(P, PW - SPOT)), lat = (P.my - CY) * P.sd; let B = Math.max(0, bk - 95, (lat - 70) * 1.2);
+    while (B < 260 && 78 * (1 / (345 + B - bk) - 1 / (345 + SPOT + B)) > .186 * (345 + SPOT) / (345 + SPOT + B)) B += 5;   // (back until his boots are in the picture)
+    const D = 345 + SPOT + B, d = 345 + B - bk;
+    P.vw = { B, zm: (345 + SPOT) / D, c: clamp((lat + 17 - .281 * (345 + SPOT) / D * d) / (1 - d / D), -16, 130) };
+  }
+  const { B, zm, c } = P.vw, x = pX(P, PW - SPOT - 345 - B - 80 * inn + 110 * go), z = 78 + 26 * inn - 10 * go, y = CY + P.sd * lerp(c, Math.min(c, 20), go);
+  const fov = clamp(2 * Math.atan(Math.tan(11.2 * Math.PI / 180) * zm * Math.max(1, 1.42 / asp)) * 180 / Math.PI - cam.pt * 1.3 - penThump(P) * .22, 13, 50);
   if (Math.abs(GL.cam.fov - fov) > .001 || GL.cam.near !== 20) { GL.cam.fov = fov; GL.cam.near = 20; GL.cam.updateProjectionMatrix(); }
   const sx = cam.shake ? rnd(-1, 1) * cam.shake * .5 : 0; GL.cam.position.set(x, z + sx, y + sx); GL.cam.lookAt(P.gx, lerp(1, 24, go), CY + sx);
 }
@@ -5227,7 +5367,7 @@ function drawPressure() {
 }
 function drawPenTarget() {
   const P = penMine(); if (!P || !['aim', 'hold', 'run'].includes(P.stage)) return;
-  const G = P.tgt, b = S.ball, z = P.chip ? PEN.low : G.z, [x, y] = scr(P.gx, G.y, z), r = Math.abs(scr(P.gx, G.y + 10.5, z)[0] - x) * (1 + .16 * penThump(P)), al = P.stage === 'run' ? 1 - ease(P.t / .35) * .55 : P.seen;
+  const G = P.tgt, b = S.ball, z = P.chip ? PEN.low : G.z, [x, y] = scr(P.gx, G.y, z), r = Math.abs(scr(P.gx, G.y + 8, z)[0] - x) * (1 + .16 * penThump(P)), al = P.stage === 'run' ? 1 - ease(P.t / .35) * .55 : P.seen;
   // red: it'd hit the frame or miss
   const bad = Math.abs(G.y - CY) > GW / 2 - BR - 2 || z > GH - BR - 2, col = bad ? PAL.kitVermilion : PAL.ochreGold;
   ctx.save(); ctx.globalAlpha = al; ctx.lineJoin = 'round';
@@ -6492,6 +6632,6 @@ function boot(data) {
 const HOT = window.claude && window.claude.hot;
 if (HOT && HOT.snapshot) HOT.snapshot(() => ({ len: S.lenSetting, diff: S.diff, cup: S.cup, cam: camMode, ctl: { preset: CTL.preset, custom: CTL.custom } }));
 if (HOT && HOT.ready) HOT.ready(d => boot(d || {})); else boot((HOT && HOT.data) || {});
-window.JL = { KACT, KSAD, KPRE, KCAM, CEL, HACT, HCAM, hStart, hPick, WACT, WCAM, WPRE, wCut, wPost, wPre, wHome, wOn, celSkip, pensWinner, runSpot, smartPass, throughSpot, passPace, TCH, touchMode, touchTick, inputVec, gloveDrag, CELS, CEL_ENDS, gsCel, gsSkip, goalScored, celNext, setGoals: v => { goalMode = v; }, netReset, endStart, ENDS, endPick, MD, CRW, crowdClip, crowdPlay, crowdMood, penNoise, audioOn, ac: () => AC, SAVE, fpOn, cam, penBegin, penTaker, PEN, PTR, penSolve, startPens, penWhy, WKA, REC, setReplay: v => { rpMode = v; }, SHARP, sharpTick, sharpness, sendOff, sanction, setBook: v => { bookMode = v; }, foul, freeSkip, startFall, refTick, keyPose, setFouls: v => { foulsOn = v; }, aimPick, FORMS, NETS, GH, GD, BR, frameHit, calm, humanShoot, BB, startOut, seqSkip, crowdTick, crowdEvent, CROWD, setCamMode, CAMS, camMode: () => camMode, camSet, S, TEAMS, DT, PW, PH, CY, GW, KD, SKILL, keeperParts, diveHips, makeTeam, takeShot, shootAt, aimShot, simFlight, startWind, statsFor, setupKickoff, startRestart, pickTarget, rollKick, rollTime, arriveSpeed, homePos, humanPass, humanThrough, passTo, interceptFor, cam, cv, ctx, PAL, FIG, body, poseOf, rigOf, setSt, knockDown, startSlide, startTackle, startDive, kick, placePlayer, KB: () => KB, CTL, keys, pressed, released, step, startMatch, startDemo, startPens, beginMatch, beginPens, startCup, cupMyMatch, showCup, render, camTick, GL, CAM3, scr, placeCam, openPick, quitToMenu,
+window.JL = { RU, RUO, ruMake, ruAt, setRun: (v, tm = null) => { ruOnly = v; ruTm = tm; }, KACT, KSAD, KPRE, KCAM, CEL, HACT, HCAM, hStart, hPick, WACT, WCAM, WPRE, wCut, wPost, wPre, wHome, wOn, celSkip, pensWinner, runSpot, smartPass, throughSpot, passPace, TCH, touchMode, touchTick, inputVec, gloveDrag, CELS, CEL_ENDS, gsCel, gsSkip, goalScored, celNext, setGoals: v => { goalMode = v; }, netReset, endStart, ENDS, endPick, MD, CRW, crowdClip, crowdPlay, crowdMood, penNoise, audioOn, ac: () => AC, SAVE, fpOn, cam, penBegin, penTaker, PEN, PTR, penSolve, startPens, penWhy, WKA, REC, setReplay: v => { rpMode = v; }, SHARP, sharpTick, sharpness, sendOff, sanction, setBook: v => { bookMode = v; }, foul, freeSkip, startFall, refTick, keyPose, setFouls: v => { foulsOn = v; }, aimPick, FORMS, NETS, GH, GD, BR, frameHit, calm, humanShoot, BB, startOut, seqSkip, crowdTick, crowdEvent, CROWD, setCamMode, CAMS, camMode: () => camMode, camSet, S, TEAMS, DT, PW, PH, CY, GW, KD, SKILL, keeperParts, diveHips, makeTeam, takeShot, shootAt, aimShot, simFlight, startWind, statsFor, setupKickoff, startRestart, pickTarget, rollKick, rollTime, arriveSpeed, homePos, humanPass, humanThrough, passTo, interceptFor, cam, cv, ctx, PAL, FIG, body, poseOf, rigOf, setSt, knockDown, startSlide, startTackle, startDive, kick, placePlayer, KB: () => KB, CTL, keys, pressed, released, step, startMatch, startDemo, startPens, beginMatch, beginPens, startCup, cupMyMatch, showCup, render, camTick, GL, CAM3, scr, placeCam, openPick, quitToMenu,
   sim(sec) { const n = Math.round(sec / DT); for (let i = 0; i < n; i++) step(DT); } };
 })();
