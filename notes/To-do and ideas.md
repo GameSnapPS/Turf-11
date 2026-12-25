@@ -7,7 +7,7 @@ Back to [[Turf 11]]. Add your own anywhere, as `- [ ] idea`.
 - [ ] Movement off the ball ([[Players and AI]])
   - [x] Formations as lists of positions
   - [x] Coming short and better angles when pressed
-  - [ ] Forward runs: in behind, give-and-go, overlaps
+  - [x] Forward runs: in behind, give-and-go, overlaps
   - [ ] Near goal: crosses (near post, far post, edge of the box) and filling in for whoever went forward
   - [x] New formations: every team plays its own
   - [ ] A menu to pick a formation
