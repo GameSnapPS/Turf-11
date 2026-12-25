@@ -54,6 +54,7 @@ An 11-a-side 3D football game in one web page (Three.js), modelled on Super Liqu
 - Goal nets move (cloth-like panels).
 - The ball flies into the stand before a goal kick.
 - Keepers always face the pitch.
+- Keepers come off their line, with their own animation for each move, and a single tap chips them ("Coming off his line" in `README.md`).
 - The power bar is faster.
 - New player body (Blender, one smooth skinned mesh).
 

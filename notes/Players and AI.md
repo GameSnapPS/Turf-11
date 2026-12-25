@@ -20,5 +20,5 @@ Back to [[Turf 11]]
 - Runs (`runBrain`): in behind, overlaps, late into the box, to meet a cross, and one-twos (`giveGo`). `runs` is how many at once, `rest` how long a man waits before going again. Wingers stay wide and high in attack.
 - Match sense: breaks quickly for 6 s after winning it (`wonIt`), pushes up when losing and keeps it when winning late (`moodOf`), and leans to the side you attack most (`T.hab`). Mistakes come from pressure, not at random (`rushed`).
 - AI plan: all five steps are built. The levels were tuned with a test robot playing your side; the last word is how it feels to play.
-- Keepers have their own dives and saves (the eight dives are in [[Animations]]).
+- Keepers have their own dives and saves (the eight dives are in [[Animations]]). They come out for a man clean through, a ball in behind and a high ball near goal ("Coming off his line" in `README.md`). `aiBeat` is how the computer beats a keeper who's come out.
 - How they look: [[Player model]]. How they move: [[Animations]]. The ball: [[Ball and physics]].

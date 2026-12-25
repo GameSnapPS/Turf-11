@@ -27,6 +27,19 @@ Related: [[Player model]], [[Dribbling and tap-to-sprint]].
 - Only how it looks changed: his gloves get to the same place at the same time. On-target shots saved, the same 2,000 shots before and after: Easy 66.9 / 67.0%, Normal 73.8 / 74.2%, Hard 76.2 / 76.8%.
 - Fixed on the way, for every player: a knee that could bend backwards when the foot was out in front, and a left-behind foot that jumped. Nobody's pushed away from a corner or a throw-in until the taker has got there (a keeper getting up was being shoved along).
 
+## Keepers coming out
+- From how real keepers are coached. The poses are in `GMP` in `game.js`, one list for each move, written for his right and flipped for his left:
+  - `block`: one knee down, the other foot out to the side, arms wide and low (somebody about to shoot from close)
+  - `star`: arms and legs all flung out at once (very close)
+  - `smother`: down sideways across the ball at somebody's feet, hands first
+  - `pounce`: forwards onto a loose ball, holds on to it, and up through his knees
+  - `scoop`: a knee down behind his hands for one that's rolling to him
+  - `claim`: off one foot, the other knee up, catches it above his head
+  - `punch`: the same jump with both fists together, when it's crowded
+  - `slidec`: a sliding clearance outside the box
+- Running out and racing back he runs like any other player, then shortens his steps into a low crouch.
+- `P.big` in `rigOf` is what lets the block and the star reach wider than a stride can.
+
 ## No sliding
 - Nobody skates (`feetTick`, `feetOf`): once a foot's down it stays where it is until it's lifted. It's only what's drawn (`p.rd`, a copy of the skeleton `p.rig`), so the match plays exactly as before.
 - Arms up after a goal used to stop the legs, so everyone glided. The legs keep running now.

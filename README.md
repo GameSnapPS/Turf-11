@@ -26,6 +26,7 @@ Needs internet (Three.js loads from a CDN). Serve the folder (for example with G
 - Shots fly fast and flat: a quick tap is still a firm strike (about 33 m/s), a full hit about 40 m/s, a power shot about 48 m/s.
   Height comes from the launch angle, so close-range shots stay low and driven, and long ones can rise and dip.
 - A single tap shoots after 0.2 s. Tap twice within that time for a power shot.
+- A single tap when the keeper is well off his line, and in the way, chips him instead (`chipOn`, `chipShot`). Better finishers judge it better.
 - Very fast shots leave a faint streak.
 - How cleanly you strike it matters: pressure, shooting on the run, across your body, an awkward ball or over-hitting it make the
   shot slower, higher or wider. Poor contact can scuff it, skew it wide or send it over.
@@ -42,6 +43,19 @@ Needs internet (Three.js loads from a CDN). Serve the folder (for example with G
   a low ball just to his side gets a quick step across and the hands, and he dives so his hands meet the ball rather than his body.
   He catches what he can, otherwise it bounces off his gloves. Legs and body only save the ones he can't get his hands to in time.
 - Difficulty changes his reactions, his reading of the shot and his positioning, not his reach or speed.
+
+### Coming off his line
+
+- Somebody clean through (`gkThrough`, `gkRush`): he sprints out to make the goal small, slows into a crouch as he gets close, and is set
+  before the shot. He stays home if a defender can deal with it, and doesn't sell himself if there's a free man to square it to.
+- A ball in behind or a loose one (`gkLoose`): he races for it if he'll get there first. No hands outside the box: he clears it.
+- A high ball near his goal: he comes to catch it, or punches it if it's crowded, and otherwise stays.
+- Each move has its own animation (`GM`, `GMP`, listed in `notes/Animations.md`). Once he's committed he can't change his mind, and only the part
+  of him that meets the ball stops it. Diving at feet can miss, and then he may be dribbled round or give away a penalty.
+- `SKILL` sets how far he comes (`go`), how often he hesitates (`gh`), how badly he judges it (`gj`), how good he is at feet (`gs`), how
+  quickly he spreads himself (`gb`) and how often a miss is a foul (`gf`). A keeper's own stats change them, and the Sweeper trait
+  brings him further out and makes him judge it better.
+- Ways to beat him: shoot early, go round him, square it, or chip him. The computer does all four (`aiBeat`).
 
 ## Camera
 
