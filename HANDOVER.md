@@ -6,7 +6,7 @@ Read this first, then `README.md` (which explains every game system).
 An 11-a-side 3D football game in one web page (Three.js), modelled on Super Liquid Soccer. It's built with Claude by Lysander, who has no coding background. Keep explanations plain and short.
 
 ## Files
-- `index.html`: the page: menus, settings, and the score and key bar in a match. It loads `look.css`, `look.js`, `players.js`, `squads.js`, `model.js`, `gloves.js` and `game.js`.
+- `index.html`: the page: menus, settings, and the score and key bar in a match. It loads `look.css`, `look.js`, `players.js`, `squads.js`, `crowd.js`, `model.js`, `gloves.js` and `game.js`.
 - `look.css`: every style. The colours are at the top. `--u` is one step of size: it's 1px on a normal window and grows on a big screen, so write new sizes as `calc(var(--u)*n)`.
 - `look.js`: the flags (`FLAGS`, one small drawing for each team code, so a new team needs one), the sound icons, the cup, and the shapes of the name that's painted on the pitch.
 - `lettering.html`: makes our own letters, the fonts "Turf 11" and "Turf 11 Clock". Change a letter there, open the page in a browser, and copy the two lines it gives you over the two font lines at the top of `look.css`.
@@ -17,13 +17,14 @@ An 11-a-side 3D football game in one web page (Three.js), modelled on Super Liqu
   - Shape and shirt numbers: `PLACE` and `formOf` in `game.js` turn each position into a spot on the pitch. Keep the position names (GK, FB, CB, CM, WM, ST): the AI goes by them.
   - Stats and traits: `statsFor`, `ST_MID`, `ownSkill`, `aimK`, `stK`. They only multiply what the level of play (`SKILL`) already does: 1 for an average player in his position, a bit more or less for the rest. Each player has his own copy of his team's level (`p.sk`).
   - Looks: `lookLike`, `HAIRSHAPE`, `BEARD` (facial hair, painted on), `MD.band` (headband), `uGirth` (build: skin deep, the skeleton doesn't change).
+- `crowd.js`: what's written on the banners, the tifos (for everyone or one team), how the stands are split, and what makes the fans boo or go home. Made to be edited by hand. The game still runs without it. How it all works: "Stadium and crowd" in `README.md`.
 - `model.js`: the player body. One skinned mesh built in Blender; don't edit by hand, rebuild it with the build tools below.
 - `model.js`'s build tools (beside it): `sdf.py` → `blend.py` (needs `bpy`) → `export.py` → `tidy.py` (Blender; always last) rebuild `model.js` from `rest.json`.
   Work files go to `build/model/` (or the folder in `TURF_BUILD`).
 - `gloves.js`: the gloves and arms you see when you're in goal. Don't edit by hand: `gloves.py` rebuilds it (`blender --background --factory-startup --python gloves.py`, Blender 5.2; Work file: `build/gloves/gloves.blend`).
 - `hands.js`: the bare hands and arms for first-person penalties, fetched only when that view's on. Don't edit by hand: `hands.py` rebuilds it the same way (work file: `build/hands/hands.blend`).
 - `build.py`: inlines everything into one `build/index.html` for publishing as a single page.
-- `check3d.sh`: a syntax check of `game.js`, `look.js`, `players.js`, `squads.js`, `model.js`, `gloves.js` and `hands.js` (`node --check`); exits non-zero on an error.
+- `check3d.sh`: a syntax check of `game.js`, `look.js`, `players.js`, `squads.js`, `crowd.js`, `model.js`, `gloves.js` and `hands.js` (`node --check`); exits non-zero on an error.
 - Playwright test scripts, all in the top folder (pictures go to `shots/`):
   - `smoke.py`: crash test; exits 1 on a page error or a NaN ball, so it can gate a commit.
   - `pens.py`: penalties. `controls.py`: controls. `klab.py`: keeper save grid. `camtest.py`: cameras.

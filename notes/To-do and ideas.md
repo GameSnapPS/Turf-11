@@ -28,5 +28,8 @@ Back to [[Turf 11]]. Add your own anywhere, as `- [ ] idea`.
 - [ ] Fix the [[Player model]] weak spots (crotch gap, sleeves, hands, hair colour in game light)
 - [ ] Clubs, substitutes and each player's own celebration
 - [ ] Restyle the ball boys ([[Camera and stadium]])
+- [ ] Different stadiums, with a bigger home crowd (`homeShare` in `crowd.js`)
+- [ ] Each team's own banners and tifo, maybe with a legend (`teams` in `crowd.js`)
+- [ ] Decide exactly what makes the fans boo (`boos` in `crowd.js`)
 
 Found a problem? Put it in [[Bugs]].

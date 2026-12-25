@@ -61,10 +61,23 @@ on screen. In a shootout your own penalties are seen from behind the shooter, th
 Four stands of stepped concrete terraces with rows of seats, stairways, a brick front barrier, back walls, canopies over the back
 rows of three stands (the camera side is lower and open) and floodlight towers in the corners.
 
-About 6,000 fans, each a chunky figure (legs, body, arms, head, hair) like the players. They're drawn as instanced meshes in
-blocks along each stand; blocks off screen are skipped and far blocks drop arms and hair. Every movement runs on the graphics card.
-Each end backs the team defending that goal at kick-off; the sides are mixed. Fans get up for chances near their goal, jump with
-their arms up for a goal, and put their hands on their heads for a save or a near miss.
+About 6,000 fans, drawn as instanced meshes in blocks along each stand; blocks off screen are skipped. There are three versions of a
+fan: a simple one far away, a fuller one near the camera, and a detailed one (`STAR`) for the few dozen in a close-up. One vertex
+shader (`FAN_GLSL`) moves all of them on the graphics card. About 9 in 10 wear their team's colours, with hats, scarves, shirts,
+glasses, beards, phones, flags and cups.
+
+- **Who sits where**: each end backs the team defending that goal at kick-off. The long sides are split, with a line of stewards
+  between the two lots (`homeShare` in `crowd.js`).
+- **What they do** (`MOODS`): cheer, jump, hug, hands on head, clap, sing, hold up scarves, chew their nails, shout and point, do the
+  wave, and leave early when it's hopeless. Each lot reacts for its own team (`crowdEvent`, `crowdWatch`).
+- **Banners, tifos and cards** (`BAN`): the words and designs are in `crowd.js`, for everyone or for one team.
+- **Cuts to the fans** (`fsGo` and the other `fs` functions): kick-off, goals, near misses, red cards, half time, full time, and before and
+  after penalties. Only when play has stopped; the match waits, and a click, Space or Enter skips. Settings: Fan shots.
+- **Sound** (`crowdWire`, `crowdSay`, `crowdMood`): made by the game itself, no sound files. A hum that rises with an attack, plus roars,
+  oohs, groans, boos, chants, claps and whistles.
+- **Crowd detail** (Settings: High, Medium, Low): phones start on Medium, and it turns itself down if the game runs slowly (`crowdSlow`).
+
+The crowd has its own dice (`crnd`), never `Math.random`, so it can't change what happens in a match.
 
 ## Players' look
 

@@ -95,6 +95,7 @@ Before, he scored 77% on Normal.
 - Easy: the taker shoots the way he runs up. Normal and Hard: his run-up tells you nothing, the ball bends, and if you've moved early he may go the other way.
 - The drama (looks and sound only):
   - The crowd (`crowdMake`, `crowdMood`, `penNoise`): made-up voices, claps and whistles, mixed while the menu's up. Loud while you wait, a hush as he runs up (your heart, your breath, his boots), then a roar or a groan.
+  - The fans: the picture can cut to them before a kick (nervous) and after it (joy or despair). Settings: Fan shots ([[Camera and stadium]]).
   - The ball in your gloves: the picture stops for a blink (`P.stop`), a shake and a smack.
   - In a shootout, a save can cut to the keeper celebrating: see below.
   - A deciding kick (`P.crit`): "SAVE THIS", and the view closes in on the taker (`fpClose`).

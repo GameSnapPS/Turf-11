@@ -9,4 +9,5 @@ Back to [[Turf 11]]
 - Moving goal nets, ball into the stand before goal kicks, keepers face the pitch, faster power bar ([[Camera and stadium]])
 - Obsidian notes and map (this!)
 - A new look: daylight colours, our own angular letters, a flag for every team, a match going on behind every menu
+- Better fans: more detail, new reactions, banners and tifos, cuts to the crowd, and much bigger crowd noise ([[Camera and stadium]])
 - The player database in the game: 52 teams with their own shapes, and each player's name, number, stats, traits, foot, height and looks ([[Players and AI]])
