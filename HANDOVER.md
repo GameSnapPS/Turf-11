@@ -8,8 +8,12 @@ An 11-a-side 3D football game in one web page (Three.js), modelled on Super Liqu
 ## Files
 - `index.html`: the page, menus, settings and HUD. It loads `players.js`, `squads.js`, `model.js`, `gloves.js` and `game.js`.
 - `game.js`: all the gameplay, physics, AI, camera, stadium, crowd and rendering.
-- `players.js`: the player database: stats, stronger foot (`foot`, `wf`), height (`ht`, in metres; only used for a team that isn't in `squads.js`).
-- `squads.js`: 52 national squads made from Lysander's player spreadsheet (don't edit by hand; changed names only, real names never go in the repo). So far the game takes **names, heights, skin and hair** from it (`LINE` and `nameTeam` in `game.js`: who fills which 4-4-2 slot; `lookLike` and `HAIRSHAPE`: his skin and hair). Still to connect, one at a time: formations, beards, headbands and builds, stats, traits, more teams.
+- `players.js`: the old player table (stats, stronger foot, height). Only used for a team that isn't in `squads.js`.
+- `squads.js`: 52 national squads made from Lysander's player spreadsheet (don't edit by hand; changed names only, real names never go in the repo). Every squad in it is a team in the game, and everything a player has comes from it:
+  - The first 11 of each squad start. The other 5 are for substitutes, which aren't in the game yet. `cel` (celebration) isn't used yet either.
+  - Shape and shirt numbers: `PLACE` and `formOf` in `game.js` turn each position into a spot on the pitch. Keep the position names (GK, FB, CB, CM, WM, ST): the AI goes by them.
+  - Stats and traits: `statsFor`, `ST_MID`, `ownSkill`, `aimK`, `stK`. They only multiply what the level of play (`SKILL`) already does: 1 for an average player in his position, a bit more or less for the rest. Each player has his own copy of his team's level (`p.sk`).
+  - Looks: `lookLike`, `HAIRSHAPE`, `BEARD` (facial hair, painted on), `MD.band` (headband), `uGirth` (build: skin deep, the skeleton doesn't change).
 - `model.js`: the player body. One skinned mesh built in Blender; don't edit by hand, rebuild it with the build tools below.
 - `model.js`'s build tools (beside it): `sdf.py` → `blend.py` (needs `bpy`) → `export.py` → `tidy.py` (Blender; always last) rebuild `model.js` from `rest.json`.
   Work files go to `build/model/` (or the folder in `TURF_BUILD`).
@@ -48,6 +52,6 @@ An 11-a-side 3D football game in one web page (Three.js), modelled on Super Liqu
 - New player body (Blender, one smooth skinned mesh).
 
 ## Open ideas, not started
-- Player variety: skin tones, more hairstyles, beards, builds. Skin tones clash with the 10-colour palette: ask Lysander first.
+- Clubs, substitutes and each player's own celebration (from Lysander's player spreadsheet).
 - A better head shape, curly hair volume, finer boots and hands.
 - Restyle the ball boys to match the players.

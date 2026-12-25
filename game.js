@@ -95,6 +95,16 @@ const TEAMS = (() => {
     { c: 'MAR', n: 'Morocco',     r: 4, h: [red, green, red, green, 5],     a: [cream, red, cream, green, 0],   gk: slate }
   ];
 })();
+// every squad in squads.js is a team: the ones above take their kits and stars from it, the rest are added after them
+(() => {
+  const Q = window.TURF_SQUADS && TURF_SQUADS.T; if (!Q) return;
+  const C = { Black: PAL.inkDark, Cream: PAL.paperCream, Grass: PAL.turfBase, Green: PAL.turfStripe, 'Dark green': PAL.turfShadow, Red: PAL.kitVermilion, Blue: PAL.kitCobalt, Gold: PAL.ochreGold, Clay: PAL.terracottaWarm, Slate: PAL.slateMist };
+  const P = ['Plain', 'Stripes', 'Hoops', 'Checks', 'Sash', 'Halves'], kit = k => k.map((c, i) => i < 4 ? C[c] || PAL.paperCream : Math.max(0, P.indexOf(c)));
+  for (const c of Object.keys(Q).sort((a, b) => String(Q[a].n).localeCompare(String(Q[b].n)))) {
+    const q = Q[c], t = { c, n: String(q.n), r: clamp(Math.round(+q.r) || 3, 1, 5), h: kit(q.h), a: kit(q.a), gk: C[q.gk] || PAL.ochreGold }, old = TEAMS.find(o => o.c === c);
+    if (old) Object.assign(old, t); else TEAMS.push(t);
+  }
+})();
 // Formations: eleven spots each, keeper first. A new one only needs adding here: everything else goes by a spot's line and position, never
 // by where it is in the list. x: how far up the pitch the spot is (0 own goal line, 1 the other), y: across the pitch (0 to 1)
 // r: line (GK, D, M, F), p: position (GK, FB full back, CB centre back, WM wide midfield, CM centre mid, ST striker), n: shirt number
@@ -148,6 +158,7 @@ function lookLike(p, e) {
   if (TONES[e.skin - 1]) p.skin = TONES[e.skin - 1];
   if (HCOLS[e.hcol]) p.hair = HCOLS[e.hcol];
   if (e.hair in HAIRDO) p.hs = HAIRDO[e.hair];
+  p.beard = Math.max(0, ['None', 'Stubble', 'Short beard', 'Goatee', 'Full beard', 'Moustache', 'Long beard'].indexOf(e.face)); p.band = !!e.band; p.girth = e.build === 'Strong' ? .32 : e.build === 'Slim' ? -.26 : 0;
 }
 
 const S = { phase: 'menu', demo: true, mode: 'demo', teams: [], players: [], ball: null, human: -1, clock: 0, half: 1,
@@ -432,28 +443,72 @@ function breath(out, v) {
 function whistleEnd() { sfx('whistle', 1); setTimeout(() => sfx('whistle', 1), 330); setTimeout(() => sfx('whistle', 2.2), 660); }
 
 // ---------- teams and players ----------
-// who plays where in the 4-4-2: shirt numbers from squads.js, in the order of the game's own slots
-// 1 keeper, 2 right back, 3 left back, 4 centre mid (right), 5 centre back (left), 6 centre back (right), 7 right wing, 8 centre mid (left), 9 and 10 up front, 11 left wing
-const LINE = {
-  ENG: [1, 24, 3, 4, 6, 2, 20, 8, 9, 10, 18], SCO: [1, 2, 3, 4, 13, 5, 17, 19, 20, 10, 7], WAL: [1, 2, 3, 15, 4, 6, 11, 8, 9, 10, 20],
-  IRL: [1, 2, 3, 6, 22, 4, 17, 11, 7, 10, 18], FRA: [16, 5, 3, 8, 17, 4, 7, 14, 10, 11, 12], ESP: [23, 12, 24, 16, 14, 22, 19, 20, 21, 10, 15],
-  GER: [1, 6, 18, 5, 15, 4, 19, 23, 7, 10, 17], NED: [1, 22, 15, 8, 4, 6, 18, 21, 19, 14, 11], POR: [1, 20, 25, 15, 13, 3, 18, 23, 7, 8, 11],
-  ITA: [1, 2, 5, 8, 6, 3, 16, 18, 9, 7, 19], BRA: [1, 13, 16, 5, 3, 4, 26, 8, 9, 20, 7], ARG: [23, 26, 3, 5, 6, 13, 7, 24, 9, 10, 20],
-  CRO: [1, 2, 14, 8, 3, 6, 13, 10, 11, 17, 16], USA: [24, 16, 5, 4, 13, 3, 2, 8, 20, 10, 17], MEX: [1, 2, 23, 6, 5, 3, 25, 7, 9, 19, 16],
-  JPN: [1, 22, 13, 24, 21, 3, 10, 15, 18, 14, 11], NGA: [23, 2, 13, 4, 21, 6, 17, 8, 9, 22, 7], MAR: [1, 2, 3, 6, 18, 14, 10, 24, 11, 8, 23]
-};
+// a squad's eleven in the shape it really plays, from the positions in squads.js. Keepers, full backs, centre backs, wide men, midfielders and
+// strikers keep the same line and position names as FORMS, so everything else treats them the same
+const PLACE = { GK: ['GK', 'GK', .02, .5], RB: ['D', 'FB', .2, .88], LB: ['D', 'FB', .2, .12], RWB: ['D', 'FB', .23, .91], LWB: ['D', 'FB', .23, .09], CB: ['D', 'CB', .17], DM: ['M', 'CM', .34], CM: ['M', 'CM', .39],
+  AM: ['M', 'CM', .52, .5], RM: ['M', 'WM', .43, .88], LM: ['M', 'WM', .43, .12], RW: ['F', 'WM', .58, .84], LW: ['F', 'WM', .58, .16], SS: ['F', 'ST', .57], ST: ['F', 'ST', .62] };
+function formOf(E) {
+  const has = p => E.some(e => e.pos === p), lab = e => e.pos === 'LB' && has('LWB') || e.pos === 'RB' && has('RWB') ? 'CB' : e.pos, L = E.map((e, i) => ({ e, k: lab(e), q: PLACE[lab(e)] || PLACE.CM, i }));
+  const F = L.map(o => ({ r: o.q[0], p: o.q[1], n: o.e.num, x: o.q[2], y: o.q[3], e: o.e, o })), row = (l, ys) => l.forEach((f, i) => { f.y = ys[i]; });
+  const cb = F.filter(f => f.p === 'CB'), md = F.filter(f => f.p === 'CM' && f.o.k !== 'AM'), st = F.filter(f => f.p === 'ST'), lf = f => f.e.foot === 'L' ? 1 : 0;
+  row(cb, cb.length === 3 ? [.73, .5, .27] : cb.length === 2 ? [.63, .37] : cb.map((_, i) => (i + 1) / (cb.length + 1)));
+  if (md.length === 3) {   // three in midfield: the holding one in the middle, a bit deeper
+    const tac = f => (f.o.k === 'DM' ? 100 : 0) + (f.e.st ? +f.e.st[12] || 0 : 0), d = md.slice().sort((a, b) => tac(b) - tac(a))[0]; d.x = .34; d.y = .5; row(md.filter(f => f !== d).sort((a, b) => lf(a) - lf(b)), [.69, .31]); md.forEach(f => { if (f !== d) f.x = .41; });
+  } else row(md.sort((a, b) => lf(a) - lf(b)), md.length === 2 ? [.62, .38] : md.map((_, i) => (i + 1) / (md.length + 1)));
+  row(st.sort((a, b) => lf(a) - lf(b)), st.length === 2 ? has('AM') ? [.64, .36] : [.58, .42] : st.map((_, i) => (i + 1) / (st.length + 1)));
+  if (has('RW') && has('AM')) for (const f of F) if (f.o.k === 'RW' || f.o.k === 'LW') { f.r = 'M'; f.x = .52; f.y = f.y > .5 ? .87 : .13; }   // (4-2-3-1: the wide men are midfielders)
+  if (has('RM') && has('RWB')) for (const f of F) if (f.o.k === 'RM' || f.o.k === 'LM') f.y = f.y > .5 ? .77 : .23;                            // (5-4-1: inside the wing backs)
+  const B = ['GK', 'D', 'M', 'F']; return F.sort((a, b) => B.indexOf(a.r) - B.indexOf(b.r) || a.o.i - b.o.i).map(f => { delete f.o; return f; });
+}
+// the eleven who start for a team, or null if squads.js hasn't got a proper one
+function squadOf(d) {
+  const q = window.TURF_SQUADS && TURF_SQUADS.T && TURF_SQUADS.T[d.c], E = q && Array.isArray(q.p) ? q.p.slice(0, 11) : [];
+  return E.length === 11 && E.filter(e => e.pos === 'GK').length === 1 ? E : null;
+}
 // gives a team's players their names, heights, skin and hair (a team without a squad keeps its numbers, the heights in players.js and random looks; so does a man whose looks aren't known)
 function nameTeam(T) {
-  const q = window.TURF_SQUADS && TURF_SQUADS.T && TURF_SQUADS.T[T.d.c], F = q && Array.isArray(q.p) ? q.p.slice(0, 11) : [], L = LINE[T.d.c] || [], spare = F.filter(e => !L.includes(e.num));
   for (const p of T.players) {
-    const e = F.find(o => o.num === L[p.num - 1]) || spare.shift(); if (!e) continue;
-    p.name = String(e.n); p.sid = e.id; if (Number.isFinite(+e.ht) && +e.ht > 0) p.st.ht = clamp(e.ht / 100, 1.5, 2.15);
-    lookLike(p, e);
+    const e = p.base.e; if (!e) continue;
+    p.name = String(e.n); p.sid = e.id; p.traits = Array.isArray(e.tr) ? e.tr : []; if (Number.isFinite(+e.ht) && +e.ht > 0) p.st.ht = clamp(e.ht / 100, 1.5, 2.15);
+    lookLike(p, e); ownSkill(p);
   }
 }
+// ---------- what a player's own stats and traits do ----------
+// Everything here multiplies what the level of play already does, by 1 for an average player in his position, a little more or less for a better or
+// worse one. ST_MID: the average starter's stats, by position
+const ST_MID = {
+  GK: { spd: 43, qui: 46, sta: 34, pas: 39, crs: 22, vis: 56, dri: 29, tch: 34, tac: 18, rea: 20, str: 68, hea: 33, agg: 30, ref: 76, rch: 73, han: 74, gkp: 73, kic: 70 },
+  CB: { spd: 65, qui: 62, sta: 71, pas: 70, crs: 57, vis: 60, dri: 60, tch: 69, tac: 76, rea: 75, str: 80, hea: 77, agg: 78 },
+  FB: { spd: 78, qui: 76, sta: 78, pas: 72, crs: 72, vis: 70, dri: 73, tch: 75, tac: 74, rea: 72, str: 72, hea: 70, agg: 74 },
+  CM: { spd: 66, qui: 71, sta: 79, pas: 78, crs: 70, vis: 76, dri: 75, tch: 77, tac: 67, rea: 67, str: 70, hea: 63, agg: 72 },
+  WM: { spd: 82, qui: 83, sta: 72, pas: 70, crs: 70, vis: 72, dri: 79, tch: 76, tac: 43, rea: 43, str: 62, hea: 59, agg: 57 },
+  ST: { spd: 76, qui: 73, sta: 70, pas: 67, crs: 59, vis: 68, dri: 71, tch: 74, tac: 31, rea: 32, str: 76, hea: 75, agg: 65 }
+};
+const isA = (p, t) => !!p.traits && p.traits.includes(t);
+const stK = (p, s, w) => { const m = ST_MID[p.pos], v = p.st && p.st[s]; return m && m[s] && Number.isFinite(v) ? clamp(1 + (v - m[s]) * w, .8, 1.2) : 1; };
+function ownSkill(p) {
+  const K = p.team.sk, st = p.st, t = n => isA(p, n), up = (s, n) => { st[s] = Math.min(99, st[s] + n); };
+  if (t('Curler')) up('cur', 5); if (t('Rocket')) up('pow', 5); if (t('Long ranger')) up('lng', 5); if (t('Ice cold')) up('cmp', 6); if (t('Chipper')) up('fin', 2);
+  p.spd *= stK(p, 'spd', .0022); p.qk = stK(p, 'qui', .004) * (t('Jet start') ? 1.05 : 1); p.tire = (t('Engine') ? .85 : 1) / stK(p, 'sta', .006);
+  p.keepK = stK(p, 'dri', .005) * stK(p, 'str', .005) * (t('Glue feet') ? 1.08 : 1) * (t('Tank') ? 1.08 : 1);
+  p.headK = stK(p, 'hea', .008) * (t('Air boss') ? 1.08 : 1); p.pushK = stK(p, 'str', .006) * stK(p, 'agg', .004) * (t('Hard man') ? 1.15 : 1);
+  // his own copy of the level (SKILL), with the numbers his stats change
+  const S1 = p.sk = Object.create(K), win = stK(p, 'tac', .006), rd = stK(p, 'rea', .006) * (t('Ball thief') ? 1.08 : 1), set = (k, m) => { if (Number.isFinite(K[k]) && K[k] < 1e8) S1[k] = K[k] * m; };
+  set('tackleWin', win); set('nick', win * (t('Ball thief') ? 1.06 : 1)); set('tackle', stK(p, 'agg', .005)); set('slide', stK(p, 'agg', .006)); set('stepIn', rd); set('react', 1 / rd); set('touch', stK(p, 'tch', .004));
+  set('passVar', 1 / stK(p, 'vis', .008)); set('misread', 1 / stK(p, 'vis', .008));
+  if (p.gk) {
+    const q = stK(p, 'ref', .005) * (t('Cat') ? 1.03 : 1), g = stK(p, 'gkp', .008);
+    set('kr', 1 / q); set('kt', 1 / q); set('ke', 1 / (q * stK(p, 'rch', .006))); set('kp', 1 / g); set('kc', 1 / g); set('kg', 1 / g); set('catch', stK(p, 'han', .004)); set('kd', Math.min(1.08, stK(p, 'han', .004))); set('penGuess', t('Penalty hero') ? 1.18 : 1);
+  }
+}
+// how far his passes stray: 1 for an average passer, less for a better one. Crossing counts from out wide near goal, kicking for a keeper
+function aimK(p, d, loft) {
+  const wide = loft && !p.gk && toA(p.team, p.x) > PW - 760 && Math.abs(p.y - CY) > BOX_W / 2 - 160;
+  return (wide ? isA(p, 'Crosser') ? .8 : 1 : d > 520 && isA(p, 'Long passer') ? .8 : isA(p, 'Through ball') ? .9 : 1) / stK(p, p.gk ? 'kic' : wide ? 'crs' : 'pas', .01);
+}
 const who = p => p.name || `no. ${p.num}`;
-function makeTeam(ti, idx, dir, away, skill, human, form = '4-4-2') {
-  const d = TEAMS[ti], k = away ? d.a : d.h, F = FORMS[form] || FORMS['4-4-2'];
+function makeTeam(ti, idx, dir, away, skill, human, form) {
+  const d = TEAMS[ti], k = away ? d.a : d.h, own = !FORMS[form] && squadOf(d), F = own ? formOf(own) : FORMS[form] || FORMS['4-4-2'];
   const T = { form: F, span: formSpan(F), idx, ti, d, dir, human, sk: SKILL[skill], score: 0, players: [], ctl: null, chaser: null, chaseP: null, presser: null, cover: null,
     hasBall: false, oppHas: false, swK: '', swT: 0, lostAt: -9, att: false, attAt: -9, jobs: 0, brainT: 0, brainC: null, pressAt: -9, oppLine: PW * .7, passPick: null, kit: { shirt: k[0], shorts: k[1], socks: k[2], trim: k[3], pat: k[4], gk: d.gk } };
   const rng = seeded(ti * 977 + 31), spd = (.94 + .02 * d.r) * (human ? 1 : T.sk.speed);
@@ -468,7 +523,8 @@ function makeTeam(ti, idx, dir, away, skill, human, form = '4-4-2') {
 const POS_ST = { GK: [18, 58, 22, 15, 40], CB: [38, 64, 36, 38, 56], FB: [46, 62, 58, 48, 54], CM: [62, 72, 68, 72, 68], WM: [66, 68, 74, 62, 64], ST: [80, 76, 66, 66, 74] };
 const ST_KEYS = ['fin', 'pow', 'cur', 'lng', 'cmp'];
 function statsFor(d, p) {
-  const tbl = window.TURF_STATS, t = tbl && typeof tbl === 'object' ? tbl[d.c] : null, e = t && typeof t === 'object' ? t[p.num] : null, o = {};
+  const q = p.base.e, tbl = window.TURF_STATS, t = tbl && typeof tbl === 'object' ? tbl[d.c] : null, o = {};
+  let e = t && typeof t === 'object' ? t[p.num] : null; if (q) { e = { foot: q.foot, wf: q.wf }; TURF_SQUADS.K.forEach((k, i) => { e[k] = q.st[i]; if (Number.isFinite(+q.st[i])) o[k] = clamp(+q.st[i], 1, 99); }); }   // (from squads.js if he's in it)
   ST_KEYS.forEach((k, i) => { const v = e && typeof e === 'object' ? +e[k] : NaN; o[k] = Number.isFinite(v) ? clamp(Math.round(v), 1, 99) : clamp(POS_ST[p.pos][i] + (d.r - 4) * 5, 1, 99); });
   // the stronger foot ('L' or 'R') and how good the other one is (1 to 5)
   o.foot = e && (e.foot === 'L' || e.foot === 'R') ? e.foot : (p.num * 7 + d.c.charCodeAt(0)) % 5 === 0 ? 'L' : 'R';
@@ -508,8 +564,10 @@ const isCtl = p => S.human >= 0 && !!S.teams[S.human] && S.teams[S.human].ctl ==
 function setCtl(T, p) { if (!p || T.ctl === p) return; if (T.ctl) T.ctl.charge = null; T.ctl = p; }
 function nearestTo(T, x, y, noGK, ex) { let m = 1e9, r = null; for (const p of T.players) { if ((noGK && p.gk) || p === ex) continue; const d = hyp(p.x - x, p.y - y); if (d < m) { m = d; r = p; } } return r; }
 
+// the second team changes shirts if they look too much like the first team's and the away ones stand out more
+const kitClash = (a, b) => { const o = TEAMS[a].h[0], d = colorDist(o, TEAMS[b].h[0]); return d < 140 && colorDist(o, TEAMS[b].a[0]) > d; };
 function startMatch(a, b, opt) {
-  const clash = colorDist(TEAMS[a].h[0], TEAMS[b].h[0]) < 140, hu = opt.demo ? -1 : 0;
+  const clash = kitClash(a, b), hu = opt.demo ? -1 : 0;
   S.teams = [makeTeam(a, 0, 1, false, 'team', hu === 0), makeTeam(b, 1, -1, clash, opt.demo ? 'team' : S.diff, false)];
   S.players = S.teams[0].players.concat(S.teams[1].players); fixKeeperKits(); S.ref = makeRef(); S.gone = []; S.short = S.forfeit = -1; S.rp = null; REC.n = 0;
   S.ball = newBall(); S.human = hu; S.demo = !!opt.demo; S.mode = opt.mode; S.possTeam = -1; crowdKit(); bbReset();
@@ -949,7 +1007,7 @@ function homePos(p) {
   return { x: clamp(x, 20, PW - 20), y: clamp(y, 20, PH - 20) };
 }
 function aiPress(p, dt) {
-  const o = S.ball.owner, T = p.team, sk = T.sk, b = S.ball;
+  const o = S.ball.owner, T = p.team, sk = p.sk || T.sk, b = S.ball;
   // a moment to react to the new ball carrier before closing them down
   if (S.now - T.lostAt < sk.react) { p.dvx = p.vx * .9; p.dvy = p.vy * .9; return; }
   const gx = ownGoalX(T), gdx = gx - b.x, gdy = CY - b.y, gl = hyp(gdx, gdy) || 1, d = hyp(b.x - p.x, b.y - p.y);
@@ -1035,7 +1093,7 @@ function bestPass(p, maxD) {
     const lx = r.x + r.vx * .45, ly = r.y + r.vy * .45, d = hyp(lx - p.x, ly - p.y);
     if (d < 110 || d > maxD) continue;
     const prog = toA(T, lx) - pa, space = Math.min(180, nearestOppDist(lx, ly, T)), blocked = laneBlocked(T, p.x, p.y, lx, ly, 26 + d * .03);
-    const s = prog * .35 + space * .85 - Math.abs(d - 420) * .07 + (r.role === 'F' && toA(T, lx) > PW - 800 ? 45 : 0) - (blocked ? 260 : 0) + rnd(-1, 1) * T.sk.passVar;
+    const s = prog * .35 + space * .85 - Math.abs(d - 420) * .07 + (r.role === 'F' && toA(T, lx) > PW - 800 ? 45 : 0) - (blocked ? 260 : 0) + rnd(-1, 1) * (p.sk || T.sk).passVar;
     if (!best || s > best.s) best = { r, s, d, blocked, lead: { x: lx, y: ly } };
   }
   return best;
@@ -1096,7 +1154,7 @@ const keeperMind = k => k.ka || (k.ka = { seen: null, shot: null, plan: null, pe
 // further out as the ball comes closer (that narrows the angle), staying near his line for a ball out wide. He isn't perfect:
 // a keeper of a lower level drifts a little out of position. He shuffles there in small steps and settles as a shot looks likely.
 function keeperPosition(k, K, dt) {
-  const T = k.team, b = S.ball, sk = T.sk, gx = ownGoalX(T), o = b.owner;
+  const T = k.team, b = S.ball, sk = k.sk || T.sk, gx = ownGoalX(T), o = b.owner;
   const p1 = CY - GW / 2, p2 = CY + GW / 2, d1 = hyp(b.x - gx, b.y - p1), d2 = hyp(b.x - gx, b.y - p2), yl = p1 + (p2 - p1) * d1 / (d1 + d2);
   const bdx = b.x - gx, bdy = b.y - yl, bd = hyp(bdx, bdy) || 1, wide = Math.abs(bdx) / bd;
   let r = clamp(20 + (1050 - bd) * .05, 20, 72) * (.35 + .65 * wide);
@@ -1136,7 +1194,7 @@ function screened(k, lk) {
   return false;
 }
 function startRead(k, K, lk) {
-  const sk = k.team.sk, mv = hyp(k.vx, k.vy), f = clamp(lk.sp / 900, .8, 1.4);
+  const sk = k.sk || k.team.sk, mv = hyp(k.vx, k.vy), f = clamp(lk.sp / 900, .8, 1.4);
   K.seen = lk; K.plan = null;
   // reaction: mostly close to his level, now and then a beat slow; later still if he was moving or couldn't see it struck
   const react = (Math.max(.12, sk.kr * (.85 + .6 * Math.pow(Math.random(), 1.6))) + mv / 2000 + (screened(k, lk) ? rnd(.05, .1) : 0)) / SHOT_X;
@@ -1158,7 +1216,7 @@ function diveTime(gap, z) {
 const keeperHipsAt = z => z < 46 ? clamp(z - 3, 6, 40) : z - KD.reachUp * .75;
 // once he has picked the shot up: watch, make a small adjustment if there's time, and commit when he has to
 function keeperOnShot(k, K) {
-  const b = S.ball, T = k.team, sk = T.sk, sh = K.shot, el = S.now - sh.t0;
+  const b = S.ball, T = k.team, sk = k.sk || T.sk, sh = K.shot, el = S.now - sh.t0;
   // the shot is over: someone has touched it, it has stopped, or it's gone past him
   if (b.owner || (b.last && b.last.team === T) || T.dir * b.vx > -60 || toA(T, b.x) < toA(T, k.x) - 25) { K.shot = null; return false; }
   k.faceTo = gkOut(k); k.setW = 1;
@@ -1251,7 +1309,7 @@ function keeperDistribute(k) {
     if (s > bs) { bs = s; best = r; }
   }
   // short: roll it out; medium: throw it; otherwise kick it long. Not with the ball at his feet (after a back pass): just pass it.
-  if (!k.holding) { k.holding = false; if (best && bs > 60) passTo(k, best); else loftTo(k, fromA(T, PW * rnd(.48, .62)), CY + rnd(-520, 520), null); return; }
+  if (!k.holding) { k.holding = false; if (best && bs > 60) passTo(k, best); else loftTo(k, fromA(T, PW * rnd(.48, .62) * (isA(k, 'Big boot') ? 1.1 : 1)), CY + rnd(-520, 520), null); return; }
   const kind = best && bs > 60 ? (hyp(best.x - k.x, best.y - k.y) < 430 ? 'roll' : 'gthrow') : 'punt';
   k.dist = { kind, r: kind === 'punt' ? null : best, t: 0, rel: kind === 'roll' ? .36 : kind === 'gthrow' ? .42 : .4 };
   k.bH = kind === 'punt' ? 0 : 1;
@@ -1282,8 +1340,8 @@ function passTo(p, r) {
   const b = S.ball, me = isCtl(p), sk = p.team.sk; let tx = r.x, ty = r.y;
   for (let i = 0; i < 3; i++) { const d = hyp(tx - b.x, ty - b.y), va = arriveSpeed(d), t = rollTime(rollKick(d, va), va); tx = r.x + r.vx * t * .85; ty = r.y + r.vy * t * .85; }
   tx = clamp(tx, 15, PW - 15); ty = clamp(ty, 15, PH - 15);
-  const d = hyp(tx - b.x, ty - b.y) || 1, va = me || sk.smart ? Math.min(passPace(p, tx, ty, d).va, me ? 520 : 440 * sk.touch) : arriveSpeed(d), v0 = rollKick(d, va), v = v0 * (me ? 1 : 1 + rnd(-1, 1) * sk.powErr);
-  const ang = Math.atan2(ty - b.y, tx - b.x) + rnd(-1, 1) * (me ? .008 : sk.passErr);
+  const d = hyp(tx - b.x, ty - b.y) || 1, ak = aimK(p, d), va = me || sk.smart ? Math.min(passPace(p, tx, ty, d).va, me ? 520 : 440 * sk.touch) : arriveSpeed(d), v0 = rollKick(d, va), v = v0 * (me ? 1 : 1 + rnd(-1, 1) * sk.powErr * ak);
+  const ang = Math.atan2(ty - b.y, tx - b.x) + rnd(-1, 1) * (me ? .008 : sk.passErr) * ak;
   kick(p, Math.cos(ang) * v, Math.sin(ang) * v, b.z > 10 ? 0 : rnd(0, 18), r);
   receiverAuto(r, tx, ty, rollTime(v0, va));
   S.stats.passes++; sfx('pass');
@@ -1293,8 +1351,8 @@ function loftTo(p, tx, ty, r, flight) {
   if (r) for (let i = 0; i < 2; i++) { const t = ft(hyp(tx - b.x, ty - b.y)); tx = r.x + r.vx * t * .8; ty = r.y + r.vy * t * .8; }
   tx = clamp(tx, 10, PW - 10); ty = clamp(ty, 10, PH - 10);
   // launch speed that lands it on the spot, allowing for air drag
-  const d = hyp(tx - b.x, ty - b.y) || 1, t = ft(d), v = d * AIR_K / (1 - Math.exp(-AIR_K * t)) * (me ? 1 : 1 + rnd(-1, 1) * sk.powErr * .6), vz = (.5 * GRAV * t * t - b.z) / t;
-  const ang = Math.atan2(ty - b.y, tx - b.x) + rnd(-1, 1) * (me ? .012 : sk.passErr);
+  const d = hyp(tx - b.x, ty - b.y) || 1, ak = aimK(p, d, true), t = ft(d), v = d * AIR_K / (1 - Math.exp(-AIR_K * t)) * (me ? 1 : 1 + rnd(-1, 1) * sk.powErr * .6 * ak), vz = (.5 * GRAV * t * t - b.z) / t;
+  const ang = Math.atan2(ty - b.y, tx - b.x) + rnd(-1, 1) * (me ? .012 : sk.passErr) * ak;
   kick(p, Math.cos(ang) * v, Math.sin(ang) * v, vz, r);
   if (r) receiverAuto(r, tx, ty, t);
   S.stats.passes++; S.stats.lofts++; sfx('chip');
@@ -1729,7 +1787,7 @@ function timers(p, dt) {
   reTick(p, dt); p.kickCD -= dt; p.tackleCD -= dt; if (p.stagger > 0) p.stagger -= dt;
   if (p.state === 'dive' && p.dv) { const D = p.dv, t = S.now - D.at; if (!D.land && t > .12 && diveHips(p) <= 7) { D.land = S.now; D.vi = Math.max(0, KD.g * t - D.vz); D.vl = hyp(p.vx, p.vy); diveThud(p, D); } if ((D.land && S.now - D.land > .24) || t > 1.6) p.stT = 0; }
   if (p.state !== 'run') { p.stT -= dt; if (p.stT <= 0) endState(p); }
-  if (p.sprinting && hyp(p.vx, p.vy) > RUN * .9) p.stamina = Math.max(0, p.stamina - .2 * (isCtl(p) ? p.spK ?? 1 : 1) * dt); else p.stamina = Math.min(1, p.stamina + .09 * dt);
+  if (p.sprinting && hyp(p.vx, p.vy) > RUN * .9) p.stamina = Math.max(0, p.stamina - .2 * (p.tire ?? 1) * (isCtl(p) ? p.spK ?? 1 : 1) * dt); else p.stamina = Math.min(1, p.stamina + .09 * dt);
   if (p.jz > 0 || p.jvz > 0) { p.jvz -= GRAV * dt; p.jz += p.jvz * dt; if (p.jz <= 0) { p.jz = 0; p.jvz = 0; } }
 }
 function endState(p) {
@@ -1742,7 +1800,7 @@ function endState(p) {
 function physicsPlayers(dt) {
   const P = S.players;
   for (const p of P) {
-    let dvx = p.dvx, dvy = p.dvy, acc = S.ball.owner === p ? ACC * .8 * (isCtl(p) ? 1 - .3 * (p.burst || 0) : 1) : ACC;   // (bursting with the ball, your turns are wider)
+    let dvx = p.dvx, dvy = p.dvy, acc = S.ball.owner === p ? ACC * .8 * (isCtl(p) ? 1 - .3 * (p.burst || 0) : 1) : ACC; acc *= p.qk ?? 1;   // (bursting with the ball, your turns are wider)
     if (p.state === 'slide') { const f = Math.exp(-2.4 * dt); p.vx *= f; p.vy *= f; acc = 0; }
     else if (p.state === 'dive') { const f = p.dv && p.dv.land ? Math.max(0, 1 - KD.skid * dt / (hyp(p.vx, p.vy) || 1)) : Math.exp(-(p.dv ? .2 : 1.6) * dt); p.vx *= f; p.vy *= f; acc = 0; }
     else if (p.state === 'fallen' || p.state === 'getup') { dvx = dvy = 0; acc = 700; }
@@ -1786,13 +1844,13 @@ function stateContacts(p) {
       p.tackleHit = true; const o = b.owner;
       if (o && o.team !== p.team) {
         if (o.holding) return;
-        if (Math.random() < (isCtl(p) ? .7 : p.team.sk.tackleWin) + exposed(o) * .2) { if (Math.random() < .45) gainBall(p); else pokeAway(p, o); o.stagger = .35; o.kickCD = .35; S.stats.tackles++; sfx('tackle'); }
+        if (Math.random() < (isCtl(p) ? .7 * stK(p, 'tac', .004) : (p.sk || p.team.sk).tackleWin) / (o.keepK ?? 1) + exposed(o) * .2) { if (Math.random() < .45) gainBall(p); else pokeAway(p, o); o.stagger = .35; o.kickCD = .35; S.stats.tackles++; sfx('tackle'); }
         else p.stagger = .3;
       } else if (!o) { const sp = Math.max(160, hyp(b.vx, b.vy) * .4); b.vx = Math.cos(p.face) * sp; b.vy = Math.sin(p.face) * sp; calm(b); b.last = p; b.lastTeam = p.team.idx; b.intended = null; p.kickCD = .15; }
     }
   } else if (p.state === 'slide') {
     const fx = p.x + Math.cos(p.face) * 16, fy = p.y + Math.sin(p.face) * 16, sp = hyp(p.vx, p.vy);
-    if (!p.tackleHit && b.z < 16 && hyp(b.x - fx, b.y - fy) < 20 && !(b.owner && (b.owner.holding || b.owner.team === p.team))) {
+    if (!p.tackleHit && b.z < 16 && hyp(b.x - fx, b.y - fy) < (isA(p, 'Slide master') ? 23 : 20) && !(b.owner && (b.owner.holding || b.owner.team === p.team))) {
       p.tackleHit = true; if (b.owner) { b.owner.stagger = .4; b.owner.kickCD = .4; S.stats.tackles++; }
       const a = p.face + rnd(-.35, .35), v = rnd(260, 360);
       b.owner = null; b.vx = Math.cos(a) * v; b.vy = Math.sin(a) * v; b.vz = rnd(20, 90); calm(b); b.last = p; b.lastTeam = p.team.idx; b.intended = null; p.kickCD = .3; sfx('tackle');
@@ -2187,7 +2245,7 @@ function touchBall(p) {
   if (b.z < 15) {
     // first touch: you always get a pass that was meant for you under control; the computer's control depends on its level
     // (running onto a pass doesn't make it harder to control: judge it mostly by how hard it was struck)
-    const mine = b.intended === p, lim = isCtl(p) ? 620 + (mine ? 200 : 0) : (mine ? 600 : 430) * T.sk.touch, rq = mine ? Math.max(hyp(b.vx, b.vy), rs * .6) : rs;
+    const mine = b.intended === p, lim = isCtl(p) ? 620 + (mine ? 200 : 0) : (mine ? 600 : 430) * (p.sk || T.sk).touch, rq = mine ? Math.max(hyp(b.vx, b.vy), rs * .6) : rs;
     if (rq < lim) gainBall(p); else if (rq < lim + 300) heavyTouch(p); else deflect(p);
   }
   else aerial(p);
@@ -2215,7 +2273,7 @@ function deflect(p) {
 }
 function aerial(p) {
   const b = S.ball, T = p.team, ctl = isCtl(p);
-  if (p.jz === 0 && b.z > 38) p.jvz = 210 * JUMP;
+  if (p.jz === 0 && b.z > 38) p.jvz = 210 * JUMP * (1 + ((p.headK ?? 1) - 1) * .3);
   let act = 'cushion';
   if (ctl) { if (S.now - p.headerAt < .5) act = p.headerKind; }
   else {
@@ -2228,7 +2286,7 @@ function aerial(p) {
   if (act === 'shot') {
     let gy = CY + rnd(-1, 1) * (GW / 2 - 14);
     if (ctl) { const iy = inputVec().y; if (Math.abs(iy) > .38) gy = CY + Math.sign(iy) * (GW / 2 - 14); }
-    const gx = oppGoalX(T), dx = gx - b.x, dy = gy - b.y, d = hyp(dx, dy) || 1, sp = rnd(520, 680), t = d / sp;
+    const gx = oppGoalX(T), dx = gx - b.x, dy = gy - b.y, d = hyp(dx, dy) || 1, sp = rnd(520, 680) * (1 + ((p.headK ?? 1) - 1) * .5), t = d / sp;
     b.vx = dx / d * sp; b.vy = dy / d * sp; b.vz = clamp((18 - b.z + .5 * GRAV * t * t) / t, -320, 260);
     S.lastKick = { x: b.x, y: b.y, z: b.z, sp, t: S.now, gk: false, kind: 'header', q: .7 };   // the keeper treats a header at goal as a shot
     S.stats.shots++; sfx('head');
@@ -2246,7 +2304,7 @@ function aerial(p) {
   }
 }
 function keeperTouch(k, rs) {
-  const b = S.ball, cs = k.team.sk.catch;
+  const b = S.ball, cs = (k.sk || k.team.sk).catch;
   let pc = rs < cs * .7 ? .97 : rs < cs ? .8 : rs < cs * 1.3 ? .35 : .08;
   if (k.state === 'dive') pc *= .75;
   b.intended = null;
@@ -2317,7 +2375,7 @@ function keeperRigHit(k) {
 function keeperSave(k, h) {
   (S.saveParts = S.saveParts || {})[h.kind] = (S.saveParts[h.kind] || 0) + 1;
   if (S.phase === 'play') crowdEvent('miss', 1 - k.team.idx, ownGoalX(k.team) === 0 ? 0 : 1);
-  const b = S.ball, T = k.team, sk = T.sk, dv = k.state === 'dive', kz = dv && k.dv ? (k.dv.land ? 0 : k.dv.vz - KD.g * (S.now - k.dv.at)) : k.jvz;
+  const b = S.ball, T = k.team, sk = k.sk || T.sk, dv = k.state === 'dive', kz = dv && k.dv ? (k.dv.land ? 0 : k.dv.vz - KD.g * (S.now - k.dv.at)) : k.jvz;
   // put the ball back where it met him (so it can't pass through a glove) and work out the knock
   let n = d3(h.c1, h.c2); const nl = Math.hypot(n[0], n[1], n[2]), back = vN([-b.vx, -b.vy, -b.vz]);
   n = nl > 1e-6 ? [n[0] / nl, n[1] / nl, n[2] / nl] : back;
@@ -2369,7 +2427,7 @@ function contest(dt) {
     if (p.team === o.team || p.state !== 'run' || p.kickCD > 0) continue;
     const me = isCtl(p);
     if (hyp(b.x - p.x, b.y - p.y) < PR + BR + (me ? 3.5 : 1)) {
-      if (Math.random() < (me ? 2 : p.team.sk.nick) * (1 + 2 * exposed(o)) * dt) {
+      if (Math.random() < (me ? 2 * stK(p, 'tac', .004) : (p.sk || p.team.sk).nick) / (o.keepK ?? 1) * (1 + 2 * exposed(o)) * dt) {
         S.stats.tackles++;
         if (me && Math.random() < .4) { gainBall(p); o.stagger = .3; o.kickCD = .3; sfx('tackle'); } else pokeAway(p, o);
         return;
@@ -2377,7 +2435,7 @@ function contest(dt) {
     } else if (me) {
       // shoulder to shoulder or from behind: pushing into them knocks it loose now and then
       const dx = o.x - p.x, dy = o.y - p.y, d = hyp(dx, dy) || 1, closing = ((p.vx - o.vx) * dx + (p.vy - o.vy) * dy) / d;
-      if (d < PR * 2 + 5 && closing > 40 && Math.random() < .9 * dt) { S.stats.tackles++; pokeAway(p, o); return; }
+      if (d < PR * 2 + 5 && closing > 40 && Math.random() < .9 * (p.pushK ?? 1) / (o.keepK ?? 1) * dt) { S.stats.tackles++; pokeAway(p, o); return; }
     }
   }
 }
@@ -3861,7 +3919,7 @@ function partsTick(dt) {
 // ---------- penalties ----------
 function startPens(a, b, fromMatch) {
   if (!fromMatch) {
-    const clash = colorDist(TEAMS[a].h[0], TEAMS[b].h[0]) < 140;
+    const clash = kitClash(a, b);
     S.teams = [makeTeam(a, 0, 1, false, 'team', true), makeTeam(b, 1, -1, clash, S.diff, false)];
     S.players = S.teams[0].players.concat(S.teams[1].players); fixKeeperKits(); S.ref = makeRef();
     S.short = S.forfeit = -1; S.ball = newBall(); S.human = 0; S.demo = false; S.mode = 'pens'; S.goals = []; S.clock = 0; S.half = 1; S.stats = newStats(); S.recorded = false; PARTS.length = 0; crowdKit();
@@ -3932,7 +3990,7 @@ function pensTick(dt) {
     if (!P.humanShoots && P.t > P.plan.delay) { P.shot = { aimY: P.plan.aimY, power: P.plan.power }; P.stage = 'runup'; P.t = 0; }
   } else if (P.stage === 'runup') {
     const hit = ruGo(P, dt);
-    if (!P.aiDive && P.t > .25) { const right = Math.sign(P.shot.aimY - CY) || 1, central = Math.abs(P.shot.aimY - CY) < 18; P.aiDive = { side: Math.random() < kp.team.sk.penGuess ? (central ? 0 : right) : (Math.random() < .5 ? (central ? right : -right) : (central ? -right : 0)), at: 0 }; }
+    if (!P.aiDive && P.t > .25) { const right = Math.sign(P.shot.aimY - CY) || 1, central = Math.abs(P.shot.aimY - CY) < 18; P.aiDive = { side: Math.random() < (kp.sk || kp.team.sk).penGuess ? (central ? 0 : right) : (Math.random() < .5 ? (central ? right : -right) : (central ? -right : 0)), at: 0 }; }
     if (hit) {
       sh.ru = null; sh.face = Math.atan2(P.shot.aimY - b.y, P.gx - b.x);
       penKick(sh, P.shot); P.stage = 'flight'; P.t = 0; P.kickAt = S.now;
@@ -5025,7 +5083,7 @@ const G_SCENE = { init: gInit, tick: gTick, cam: gCam };
 // How fresh everyone is for the kick-off: worked out as if they'd run about for the usual 3.6 s after a goal, however long the scenes are
 function gsTired(C) {
   const L = Math.max(0, 3.6 - C.t), H = C.scorer;
-  C.sta = new Map(S.players.map(p => { const k = !p.sprinting ? 0 : p === H || !H ? L : clamp((hyp(p.x - H.x, p.y - H.y) - 34) / 120, 0, L), s = p.stamina; return [p, Math.min(1, Math.max(Math.min(s, .15), s - .2 * (isCtl(p) ? p.spK ?? 1 : 1) * k) + .09 * (L - k))]; }));
+  C.sta = new Map(S.players.map(p => { const k = !p.sprinting ? 0 : p === H || !H ? L : clamp((hyp(p.x - H.x, p.y - H.y) - 34) / 120, 0, L), s = p.stamina; return [p, Math.min(1, Math.max(Math.min(s, .15), s - .2 * (p.tire ?? 1) * (isCtl(p) ? p.spK ?? 1 : 1) * k) + .09 * (L - k))]; }));
 }
 function gsNext(C) { const go = f => { C.nx = f; C.w = .24; wipe(); }; if (C.st === 'live') { gsTired(C); } if (C.st === 'live') go(C.scorer && goalMode === 'full' ? gsCel : gsRep); else if (C.st === 'cel') go(gsRep); else go(gsEnd); }
 function gsSkip() { const C = S.phase === 'goal' && S.celebrate; if (!C || !C.st || C.nx || (C.st === 'live' ? C.t < .9 : C.t < .3)) return false; gsNext(C); return true; }
@@ -5344,15 +5402,15 @@ const RU = {
   stroll:  { a: 44, e: 36, s: 'place', tl: .35, lk: [2, 9], st: [[20, .37], [22, .36], [21, .38], [32, .32]], hit: .145 },   // four steps, hardly more than a walk
   lazy:    { a: 22, s: 'place', ey: 'gk', up: 'hips', wait: .5, tl: .9, st: [[17, .44], [19, .42], [20, .4], [12, .24, 'f', .4], [25, .27], [35, .25]], hit: .14 }   // in no hurry at all, and a stop to see what the keeper does
 };
-// whose they are: a player's ID in squads.js where the man himself is in the team, otherwise team and slot
-const RUO = { P0011: 'machine', P0021: 'stroll', P0031: 'skiphop', P0033: 'showman', ITA8: 'bounce', ITA9: 'lazy', FRA8: 'dainty', BRA10: 'linger', ENG10: 'nolook', GER9: 'glide' };
+// whose they are: a player's ID in squads.js
+const RUO = { P0011: 'machine', P0021: 'stroll', P0031: 'skiphop', P0033: 'showman', P0184: 'bounce', P0186: 'lazy', P0119: 'dainty', P0200: 'linger', P0009: 'nolook', P0155: 'glide' };
 // hit: from the standing foot landing to the ball going (the harder he's running, the quicker)
 const RUS = { d: 16, nat: [15.4, 23.6] };   // d: how far he travels in that time   nat: a step at a walk and at a run
 let ruOnly = null, ruTm = null;    // (for testing: everybody does this one, at this pace)
 // which one: every player has a favourite and another he sometimes does, picked by his stats and always the same two. Never the last one seen again
 function ruPick(P) {
   const p = P.shooter; if (ruOnly) return ruOnly;
-  const o = RUO[p.sid] || RUO[p.team.d.c + p.num]; if (o) return ruLast = o;
+  const o = RUO[p.sid]; if (o) return ruLast = o;
   if (!p.ruk) {
     const s = p.st || { fin: 60, pow: 65, cur: 60, lng: 60, cmp: 60 }, g = seeded(p.team.ti * 613 + p.num * 97 + 11); g(); g();
     const L = Object.keys(RU).filter(k => RU[k].w).map(k => [k, clamp(RU[k].w(s, p), .25, 3)]), deal = () => { let r = g() * L.reduce((a, q) => a + q[1], 0); for (let i = 0; i < L.length; i++) { r -= L[i][1]; if (r <= 0) return L.splice(i, 1)[0][0]; } return L.pop()[0]; };
@@ -6561,7 +6619,8 @@ function modelInit() {
     return G;
   };
   MD.geo = geo(M, true); MD.hair = M.hair.map(h => geo(h, false)); MD.reg = M.regions;
-  MD.hair = MD.hair.concat(HAIRSHAPE.map(h => hairShape(h, M.rest.hc[2])));
+  MD.hy = M.rest.hc[2]; MD.hair = MD.hair.concat(HAIRSHAPE.map(h => hairShape(h, MD.hy)));
+  { const G = new THREE.TorusGeometry(1, .085, 6, 28); G.rotateX(Math.PI / 2); G.scale(4.45, 7, 4.25); G.translate(-.1, MD.hy + 1.15, 0); MD.band = MD.hair.push(G) - 1; }   // a headband
   // the rest pose: torso and head square to the world; each limb's resting direction and its front, relative to the torso
   const Rr = M.rest, I = { r2: [0, 1, 0], u2: [0, 0, 1], f2: [1, 0, 0] }, loc = v => [v[1], v[2], v[0]];
   const nrm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
@@ -6600,20 +6659,30 @@ function hairShape([cap, move, ball], cy) {
   if (ball) { const B = new THREE.SphereGeometry(1, 12, 8), A = B.attributes.position, n = P.count; for (let i = 0; i < A.count; i++) V.push(A.getX(i) * ball[3] + ball[0], A.getY(i) * ball[4] + ball[1] + cy, A.getZ(i) * ball[5] + ball[2]); I = I.concat(Array.from(B.index.array, i => i + n)); B.dispose(); }
   const H = new THREE.BufferGeometry(); H.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); H.setIndex(I); H.computeVertexNormals(); return H;
 }
+// facial hair, painted on his face by shape (x front, y up, z side, from the middle of the head): 1 stubble, 2 short beard, 3 goatee,
+// 4 full beard, 5 moustache, 6 long beard. Hard edges, one flat colour (stubble and a short beard let some of his skin through)
+const BEARD = `if (uFace > .5 && rg == BODY) {
+  vec3 h = vRest - vec3(0.0, MID, 0.0); float ax = abs(h.z), top = -2.1 + max(0.0, ax - 1.7) * 1.15;
+  bool on = h.x > -.5 && h.y > (uFace > 5.5 ? -7.0 : -4.9), tash = h.x > 1.0 && ax < 1.6 && h.y < -1.75 && h.y > -2.35, lip = ax < 1.05 && h.y < -2.35 && h.y > -2.85;
+  bool jaw = on && h.y < top && !lip, chin = on && h.x > .8 && ax < 1.6 && h.y < -2.35 && !lip;
+  bool b = uFace > 4.5 && uFace < 5.5 ? tash : uFace > 2.5 && uFace < 3.5 ? chin || tash : jaw || tash;
+  if (b) diffuseColor.rgb = mix(diffuseColor.rgb, uFcol, uFace < 1.5 ? .34 : uFace < 2.5 ? .78 : 1.0);
+}
+`;
 // the kit colours, by region of the model (the shirt itself comes from its texture: pattern and number)
 function kitMaterial(st) {
-  const cols = Array.from({ length: 26 }, () => new THREE.Color(PAL.paperCream)), bare = { value: 0 }, eye = { value: 0 };
+  const cols = Array.from({ length: 26 }, () => new THREE.Color(PAL.paperCream)), bare = { value: 0 }, eye = { value: 0 }, face = { value: 0 }, fcol = { value: new THREE.Color('#181A1F') }, girth = { value: 0 };
   const m = new THREE.MeshStandardMaterial({ map: st.t, roughness: .82, metalness: 0 });
   m.onBeforeCompile = sh => {
-    sh.uniforms.uC = { value: cols }; sh.uniforms.uBare = bare; sh.uniforms.uEye = eye;
-    sh.vertexShader = 'attribute float reg;\nattribute vec2 cut;\nattribute vec2 core;\nflat varying float vReg;\nvarying vec2 vCut;\nvarying vec2 vCore;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvReg = reg; vCut = cut; vCore = core;');
+    sh.uniforms.uC = { value: cols }; sh.uniforms.uBare = bare; sh.uniforms.uEye = eye; sh.uniforms.uFace = face; sh.uniforms.uFcol = fcol; sh.uniforms.uGirth = girth;
+    sh.vertexShader = 'uniform float uGirth;\nvarying vec3 vRest;\nattribute float reg;\nattribute vec2 cut;\nattribute vec2 core;\nflat varying float vReg;\nvarying vec2 vCut;\nvarying vec2 vCore;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvReg = reg; vCut = cut; vCore = core; vRest = position; transformed += objectNormal * uGirth * (1.0 - smoothstep(39.0, 42.0, position.y));');
     // (skin that's under the kit is coloured like the kit, with the edge exactly where the sleeve, the shorts or the sock ends: see tidy.py)
     const g = MD.reg, under = `if (rg == ${g.armskin}) rg = vCut.y > 0.0 ? ${g.hand} : vCut.x > 0.0 ? ${g.ushirt} : rg; else if (rg == ${g.body}) { if (vCut.x > 0.0) rg = ${g.ushirt}; } else if (rg == ${g.ushorts} || rg == ${g.usocks}) { if (vCut.x <= 0.0) rg = ${g.body}; }\n`;
-    sh.fragmentShader = 'uniform vec3 uC[26];\nuniform float uBare;\nuniform float uEye;\nflat varying float vReg;\nvarying vec2 vCut;\nvarying vec2 vCore;\n' + sh.fragmentShader.replace('#include <lights_pars_begin>', SOFT).replace('#include <map_fragment>',
-      'if (uEye > .5 && (vCore.x > .5 || uEye > 1.5 && vCore.x + vCore.y > .5)) discard;\nint rg = int(vReg + .5);\n' + under + `if (uBare > .5 && (rg == ${MD.reg.shirt} || rg == ${MD.reg.ushirt} || rg == ${MD.reg.collar} || rg == ${MD.reg.cuff})) rg = ${MD.reg.body};\n` + '#ifdef USE_MAP\nif (rg == ' + MD.reg.shirt + ' || rg == ' + MD.reg.ushirt + ') diffuseColor.rgb = texture2D(map, vMapUv).rgb; else diffuseColor.rgb = uC[rg];\n#else\ndiffuseColor.rgb = uC[rg];\n#endif');
+    sh.fragmentShader = 'uniform float uFace;\nuniform vec3 uFcol;\nvarying vec3 vRest;\nuniform vec3 uC[26];\nuniform float uBare;\nuniform float uEye;\nflat varying float vReg;\nvarying vec2 vCut;\nvarying vec2 vCore;\n' + sh.fragmentShader.replace('#include <lights_pars_begin>', SOFT).replace('#include <map_fragment>',
+      'if (uEye > .5 && (vCore.x > .5 || uEye > 1.5 && vCore.x + vCore.y > .5)) discard;\nint rg = int(vReg + .5);\n' + under + `if (uBare > .5 && (rg == ${MD.reg.shirt} || rg == ${MD.reg.ushirt} || rg == ${MD.reg.collar} || rg == ${MD.reg.cuff})) rg = ${MD.reg.body};\n` + '#ifdef USE_MAP\nif (rg == ' + MD.reg.shirt + ' || rg == ' + MD.reg.ushirt + ') diffuseColor.rgb = texture2D(map, vMapUv).rgb; else diffuseColor.rgb = uC[rg];\n#else\ndiffuseColor.rgb = uC[rg];\n#endif\n' + BEARD.replace('BODY', MD.reg.body).replace('MID', MD.hy.toFixed(2)));
   };
-  m.customProgramCacheKey = () => 'player-kit-7';
-  return { m, cols, bare, eye };
+  m.customProgramCacheKey = () => 'player-kit-8';
+  return { m, cols, bare, eye, face, fcol, girth };
 }
 function makeModel(p) {
   if (!MD.geo) modelInit();
@@ -6624,10 +6693,11 @@ function makeModel(p) {
   set(G.socks, gk ? k.gk : k.socks); set(G.sband, gk ? PAL.inkDark : k.trim); set(G.boots, PAL.inkDark); set(G.sole, PAL.inkDark);
   set(G.ushirt, shirtC); set(G.ushorts, gk ? PAL.inkDark : k.shorts); set(G.usocks, gk ? k.gk : k.socks);   // (the skin under the kit: tidy.py)
   set(G.armskin, gk ? shirtC : p.skin); set(G.hand, gk ? PAL.paperCream : p.skin);
+  K.face.value = p.beard || 0; K.fcol.value.set(p.hair === HCOLS.Bleached ? '#181A1F' : p.hair); K.girth.value = p.girth || 0;
   const mesh = new THREE.SkinnedMesh(MD.geo, K.m), bones = BONES.map(() => new THREE.Bone());
   mesh.bind(new THREE.Skeleton(bones, MD.inv.map(m => m.clone())), new THREE.Matrix4());
   mesh.frustumCulled = false; mesh.castShadow = true; GL.scene.add(mesh);
-  return { mesh, bones, st, bare: K.bare, eye: K.eye, shirtM: K.m, gk, hs: p.hs % MD.hair.length, hair: new THREE.Color(p.hair) };
+  return { mesh, bones, st, bare: K.bare, eye: K.eye, shirtM: K.m, gk, hs: p.hs % MD.hair.length, hair: new THREE.Color(p.hair), band: p.band && new THREE.Color(gk ? PAL.paperCream : k.trim === shirtC ? PAL.paperCream : k.trim) };
 }
 const _fr = BONES.map(() => new THREE.Matrix4()), _hm = new THREE.Matrix4();
 function syncModel(p, md, rec, eye) {
@@ -6639,6 +6709,7 @@ function syncModel(p, md, rec, eye) {
   // hair rides on the head bone
   const H = MD.hairM[md.hs], n = H ? H.count : 24; if (n < 24 && !eye) {   // (bald: none)
     _hm.multiplyMatrices(_fr[1], MD.inv[1]); H.setMatrixAt(n, _hm); H.setColorAt(n, md.hair); H.count = n + 1; }
+  if (md.band && !eye) { const B = MD.hairM[MD.band], j = B.count; if (j < 24) { _hm.multiplyMatrices(_fr[1], MD.inv[1]); B.setMatrixAt(j, _hm); B.setColorAt(j, md.band); B.count = j + 1; } }
 }
 function syncPlayers() {
   const seen = new Set();

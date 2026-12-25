@@ -9,7 +9,8 @@ Back to [[Turf 11]]. Add your own anywhere, as `- [ ] idea`.
   - [x] Coming short and better angles when pressed
   - [ ] Forward runs: in behind, give-and-go, overlaps
   - [ ] Near goal: crosses (near post, far post, edge of the box) and filling in for whoever went forward
-  - [ ] New formations: 4-3-3 first, then a menu to pick one
+  - [x] New formations: every team plays its own
+  - [ ] A menu to pick a formation
 - [ ] Referee and fouls ([[Referee and fouls]])
   - [x] Ref on the pitch, slide fouls, falls and reactions, a plain free kick
   - [x] Ref scenes: warning, yellow, second yellow then red
@@ -22,9 +23,10 @@ Back to [[Turf 11]]. Add your own anywhere, as `- [ ] idea`.
   - [ ] Proper free kicks (wall, shooting), with their own animations
 
 ## Ideas
-- [ ] Beards
-- [ ] Each real player looks like themselves (skin, hair, beard, height from the database)
+- [x] Beards, headbands and builds
+- [x] Each real player looks like themselves (skin, hair, beard, height from the database)
 - [ ] Fix the [[Player model]] weak spots (crotch gap, sleeves, hands, hair colour in game light)
+- [ ] Clubs, substitutes and each player's own celebration
 - [ ] Restyle the ball boys ([[Camera and stadium]])
 
 Found a problem? Put it in [[Bugs]].
