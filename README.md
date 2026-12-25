@@ -70,8 +70,8 @@ their arms up for a goal, and put their hands on their heads for a save or a nea
 
 - Every player is one smooth body (`model.js`), built in Blender and skinned to the game's own skeleton. Twelve bones follow the game's joints, so every animation, reach and save works exactly as before.
 - The kit is part of the model as regions: skin, shirt, collar, cuffs, shorts, socks, sock bands, boots, soles, plus the arms and hands, which a keeper wears as long sleeves and gloves. Each player's colours come from his team. The shirt pattern and number come from the shirt texture as before.
-- Bald and faceless base, with 3 hair caps (crop, buzz, curls) riding on the head bone.
-- Height: `ht` in `players.js`, in metres (1.80 if left out). It only changes how big he's drawn.
+- Bald and faceless base, with 3 hair caps (crop, buzz, curls) riding on the head bone. `HAIRSHAPE` in `game.js` reshapes those into the other hairstyles.
+- Height: from `squads.js` (or `ht` in `players.js`, in metres, for a team without a squad; 1.80 if left out). It only changes how big he's drawn.
 - How it's made (`tools/model/`):
   - `sdf.py` sculpts the body and kit as smooth shapes around the rest skeleton (`rest.json`).
   - `blend.py` (Blender, `pip install bpy`) remeshes it evenly to a game budget (about 6,300 triangles) and renders front, side and back.

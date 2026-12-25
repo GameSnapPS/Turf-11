@@ -140,6 +140,15 @@ const CORNER_SLOTS = [[PW - 110, -70], [PW - 150, 45], [PW - 235, -15], [PW - 30
 // skin tones (outside the 10-colour palette, agreed with Lysander): light to deep, picked from the reference sheet
 const SKINS = ['#D9A07A', '#C08A5C', '#A86E4A', '#8A5A3C', '#6E4530', '#563626'];
 const HAIRS = [PAL.inkDark, PAL.inkDark, PAL.inkDark, PAL.inkDark, PAL.ochreGold, PAL.ochreGold];
+// how a player from squads.js looks: skin 1 (palest) to 8 (darkest), hair colours, and which shape each hairstyle is drawn with (-1 none, 0 to 2 the caps in model.js, 3 up HAIRSHAPE)
+const TONES = ['#F0CDB2', '#E5B692', ...SKINS];
+const HCOLS = { 'Black': PAL.inkDark, 'Dark brown': SKINS[5], 'Light brown': SKINS[3], 'Blonde': PAL.ochreGold, 'Ginger': PAL.terracottaWarm, 'Grey': PAL.slateMist, 'Bleached': PAL.paperCream };
+const HAIRDO = { 'Bald': -1, 'Crop': 0, 'Side part': 0, 'Slick back': 0, 'Short curls': 2, 'Twists': 2, 'Buzz cut': 3, 'Shaved': 3, 'Cornrows': 3, 'Fade': 4, 'Curly top fade': 5, 'Quiff': 6, 'Messy medium': 7, 'Curtains': 7, 'Long': 8, 'Small afro': 9, 'Big afro': 10, 'High top': 11, 'Mohawk': 12, 'Long dreads': 13, 'Top knot': 14, 'Man bun': 15, 'Ponytail': 16, 'Receding': 17 };
+function lookLike(p, e) {
+  if (TONES[e.skin - 1]) p.skin = TONES[e.skin - 1];
+  if (HCOLS[e.hcol]) p.hair = HCOLS[e.hcol];
+  if (e.hair in HAIRDO) p.hs = HAIRDO[e.hair];
+}
 
 const S = { phase: 'menu', demo: true, mode: 'demo', teams: [], players: [], ball: null, human: -1, clock: 0, half: 1,
   matchLen: 360, lenSetting: 360, possTeam: -1, diff: 'normal', phaseT: 0, firstKick: 0, restart: null, celebrate: null, goals: [], gone: [], short: -1, forfeit: -1,
@@ -423,6 +432,26 @@ function breath(out, v) {
 function whistleEnd() { sfx('whistle', 1); setTimeout(() => sfx('whistle', 1), 330); setTimeout(() => sfx('whistle', 2.2), 660); }
 
 // ---------- teams and players ----------
+// who plays where in the 4-4-2: shirt numbers from squads.js, in the order of the game's own slots
+// 1 keeper, 2 right back, 3 left back, 4 centre mid (right), 5 centre back (left), 6 centre back (right), 7 right wing, 8 centre mid (left), 9 and 10 up front, 11 left wing
+const LINE = {
+  ENG: [1, 24, 3, 4, 6, 2, 20, 8, 9, 10, 18], SCO: [1, 2, 3, 4, 13, 5, 17, 19, 20, 10, 7], WAL: [1, 2, 3, 15, 4, 6, 11, 8, 9, 10, 20],
+  IRL: [1, 2, 3, 6, 22, 4, 17, 11, 7, 10, 18], FRA: [16, 5, 3, 8, 17, 4, 7, 14, 10, 11, 12], ESP: [23, 12, 24, 16, 14, 22, 19, 20, 21, 10, 15],
+  GER: [1, 6, 18, 5, 15, 4, 19, 23, 7, 10, 17], NED: [1, 22, 15, 8, 4, 6, 18, 21, 19, 14, 11], POR: [1, 20, 25, 15, 13, 3, 18, 23, 7, 8, 11],
+  ITA: [1, 2, 5, 8, 6, 3, 16, 18, 9, 7, 19], BRA: [1, 13, 16, 5, 3, 4, 26, 8, 9, 20, 7], ARG: [23, 26, 3, 5, 6, 13, 7, 24, 9, 10, 20],
+  CRO: [1, 2, 14, 8, 3, 6, 13, 10, 11, 17, 16], USA: [24, 16, 5, 4, 13, 3, 2, 8, 20, 10, 17], MEX: [1, 2, 23, 6, 5, 3, 25, 7, 9, 19, 16],
+  JPN: [1, 22, 13, 24, 21, 3, 10, 15, 18, 14, 11], NGA: [23, 2, 13, 4, 21, 6, 17, 8, 9, 22, 7], MAR: [1, 2, 3, 6, 18, 14, 10, 24, 11, 8, 23]
+};
+// gives a team's players their names, heights, skin and hair (a team without a squad keeps its numbers, the heights in players.js and random looks; so does a man whose looks aren't known)
+function nameTeam(T) {
+  const q = window.TURF_SQUADS && TURF_SQUADS.T && TURF_SQUADS.T[T.d.c], F = q && Array.isArray(q.p) ? q.p.slice(0, 11) : [], L = LINE[T.d.c] || [], spare = F.filter(e => !L.includes(e.num));
+  for (const p of T.players) {
+    const e = F.find(o => o.num === L[p.num - 1]) || spare.shift(); if (!e) continue;
+    p.name = String(e.n); p.sid = e.id; if (Number.isFinite(+e.ht) && +e.ht > 0) p.st.ht = clamp(e.ht / 100, 1.5, 2.15);
+    lookLike(p, e);
+  }
+}
+const who = p => p.name || `no. ${p.num}`;
 function makeTeam(ti, idx, dir, away, skill, human, form = '4-4-2') {
   const d = TEAMS[ti], k = away ? d.a : d.h, F = FORMS[form] || FORMS['4-4-2'];
   const T = { form: F, span: formSpan(F), idx, ti, d, dir, human, sk: SKILL[skill], score: 0, players: [], ctl: null, chaser: null, chaseP: null, presser: null, cover: null,
@@ -431,6 +460,7 @@ function makeTeam(ti, idx, dir, away, skill, human, form = '4-4-2') {
   // wide players and full backs are a little quicker than centre backs; everyone differs a little
   F.forEach((f, i) => T.players.push(makePlayer(T, i, f, rng, spd * POS_SPD[f.p] * (.97 + rng() * .06))));
   for (const p of T.players) p.st = statsFor(d, p);
+  nameTeam(T);
   return T;
 }
 // shooting stats (1 to 99): from the table in players.js if it has this player, otherwise a default for the position and the team's rating
@@ -2487,11 +2517,11 @@ function bookStep(B, n) {
   const p = B.p, T = p.team;
   if (B.done < 1 && n >= 1) {
     B.done = 1;
-    if (B.k === 'warn') { toast(p.yel ? `Last warning: no. ${p.num}` : `Warning: no. ${p.num}`); p.warned = true; }
-    else { p.yel = (p.yel || 0) + 1; T.yc = (T.yc || 0) + 1; toast(B.k === 'red' ? `Second yellow: no. ${p.num}` : `Yellow card: no. ${p.num}`); }
+    if (B.k === 'warn') { toast(p.yel ? `Last warning: ${who(p)}` : `Warning: ${who(p)}`); p.warned = true; }
+    else { p.yel = (p.yel || 0) + 1; T.yc = (T.yc || 0) + 1; toast(B.k === 'red' ? `Second yellow: ${who(p)}` : `Yellow card: ${who(p)}`); }
     updateHud();
   }
-  if (B.k === 'red' && B.done < 2 && n >= 2) { B.done = 2; T.rc = (T.rc || 0) + 1; toast(`Red card: no. ${p.num} is off`); sfx('ooh', 1); updateHud(); }
+  if (B.k === 'red' && B.done < 2 && n >= 2) { B.done = 2; T.rc = (T.rc || 0) + 1; toast(`Red card: ${who(p)} is off`); sfx('ooh', 1); updateHud(); }
   if (B.k === 'red' && B.done < 3 && n >= 3) { B.done = 3; sendOff(p); }
 }
 // off he goes: out of the team, but still there to be seen walking to the touchline. The others close up into a shape for the number they are
@@ -2876,13 +2906,13 @@ function goalScored(T) {
   const b = S.ball, PK = S.pk, sc = PK && b.last === PK.keeper && T.idx === PK.shootT ? PK.shooter : b.last, own = !!sc && sc.team !== T;   // (in off the keeper: still the taker's goal)
   if (PK) { if (PK.live) penOver(PK, 1.2); S.pk = null; }
   b.inNet = true; b.snagged = false; b.snag = 0; b.owner = null; b.intended = null; T.score++; S.stats.goals++; crowdEvent('goal', T.idx);
-  S.goals.push({ t: T.idx, num: sc ? sc.num : 0, min: Math.max(1, Math.min(90, Math.ceil(S.clock / S.matchLen * 90))), own });
+  S.goals.push({ t: T.idx, num: sc ? sc.num : 0, name: sc && sc.name, min: Math.max(1, Math.min(90, Math.ceil(S.clock / S.matchLen * 90))), own });
   S.phase = 'goal'; S.phaseT = S.demo ? 2.2 : 3.6;
   S.celebrate = { T, scorer: own ? null : sc, st: S.demo || goalMode === 'off' ? null : 'live', t: 0, at: S.now, kick: S.now - (sc && !own ? Math.min(sc.kT, sc.hdT, 3) : .9) };
   for (const p of S.players) { p.charge = null; p.buffer = null; p.autoUntil = 0; p.wind = null; p.tap = null; if (p.state === 'tackle') p.state = 'run'; if (p.ka) { p.ka.plan = null; p.ka.shot = null; } if (!p.dv) p.ik = null; }
   if (sc && !own) sc.celeb = { type: ['run', 'run', 'jump'][Math.floor(Math.random() * 3)], t: 0, tx: oppGoalX(T) - T.dir * 70, ty: sc.y < CY ? 40 : PH - 40, done: false };
   cam.shake = 9;
-  if (!S.demo) { banner(own ? 'OWN GOAL!' : 'GOAL!', scoreLine()); if (PK) penNoise(T.idx === S.human, PK.crit ? 1.2 : .9); else sfx('goal'); confetti(T); }
+  if (!S.demo) { banner(own ? 'OWN GOAL!' : 'GOAL!', (sc ? who(sc) + ', ' : '') + scoreLine()); if (PK) penNoise(T.idx === S.human, PK.crit ? 1.2 : .9); else sfx('goal'); confetti(T); }
   updateHud();
 }
 const scoreLine = () => `${S.teams[0].d.c} ${S.teams[0].score} – ${S.teams[1].score} ${S.teams[1].d.c}`;
@@ -3915,7 +3945,7 @@ function pensTick(dt) {
     const res = pensOutcome();
     if (res) {
       P.stage = 'result'; P.t = 0; P.res = res; ambLevel(.05); P.kicks[P.shootT].push(res === 'goal');
-      banner(res === 'goal' ? 'GOAL!' : res === 'save' ? 'SAVED!' : penWhy());
+      banner(res === 'goal' ? 'GOAL!' : res === 'save' ? 'SAVED!' : penWhy(), (res === 'save' ? P.keeper : P.shooter)?.name);
       if (res === 'goal') crowdEvent('goal', P.shootT, 0, 3); else { if (res === 'save') { penCel(P); crowdEvent('goal', 1 - P.shootT, 0, P.sv ? 4 : 2.6); } crowdEvent('miss', P.shootT, 1, res === 'save' ? 3 : 1.9); }
       if (P.ey) eyPick(P); else hPick(P); const own = P.hero || P.ey && P.ey.r;
       if (res === 'goal') { confetti(S.teams[P.shootT]); sh.armsUp = !own; } else if (!own) { sh.act = { K: HANDS.pen.miss, t: 0, dur: 2.6 }; }
@@ -4412,7 +4442,7 @@ const ENDS = {
       if (E.t < 1.05) finSet(H, 'pull', true); else { if (!H.bare) { H.bare = true; E.sh = { p: H, a: 0 }; } E.sh.a += DT * (d < 20 && E.bk ? 0 : 11); if (!E.bk) finSet(H, 'whirl', true, (Q, t) => { Q.aAR = .3 + .28 * Math.sin(E.sh.a); Q.aTR = 2.85 + .28 * Math.cos(E.sh.a); }); }
       if (d < 20) { if (!E.bk && !E.at1) E.at1 = E.t; if (!E.bk) eHop(E, H); }
       E.ref = { x: E.tx - 44, y: E.ty - 6, look: H }; if (E.t < 1.6) E.ref.x = PW - 560, E.ref.y = CY + 380;
-      if (W && !E.bk && E.at1 && E.t > E.at1 + 1.1 && hyp(W.x - E.ref.x, W.y - E.ref.y) < 12) { E.bk = E.t; W.act = { K: REF_ACT.yellow, k: 'yellow', t: 0, dur: 5.3 }; sfx('whistle', .8); toast(`Yellow card: no. ${H.num}`); }
+      if (W && !E.bk && E.at1 && E.t > E.at1 + 1.1 && hyp(W.x - E.ref.x, W.y - E.ref.y) < 12) { E.bk = E.t; W.act = { K: REF_ACT.yellow, k: 'yellow', t: 0, dur: 5.3 }; sfx('whistle', .8); toast(`Yellow card: ${who(H)}`); }
       if (E.bk) { const t = E.t - E.bk; W.card = t > .95 && t < 3.6 ? 'y' : null; H.faceTo = Math.atan2(W.y - H.y, W.x - H.x); if (t > .5) finSet(H, 'shrug', true); }
       E.Wo.forEach((p, i) => { const a = -2.6 + i * .27, q = E.at1 ? eGo(p, E.tx + 52 * Math.cos(a), E.ty + 52 * Math.sin(a), 200, 6) : eGo(p, H.x - 50 - i * 9, H.y - 90 - (i % 3) * 22, 200, 20); p.eye = H; if (q < 24) { p.faceTo = Math.atan2(H.y - p.y, H.x - p.x); finSet(p, 'hop', true); if (!E.bk || i % 2) eHop(E, p, 85); } });
     },
@@ -5314,15 +5344,15 @@ const RU = {
   stroll:  { a: 44, e: 36, s: 'place', tl: .35, lk: [2, 9], st: [[20, .37], [22, .36], [21, .38], [32, .32]], hit: .145 },   // four steps, hardly more than a walk
   lazy:    { a: 22, s: 'place', ey: 'gk', up: 'hips', wait: .5, tl: .9, st: [[17, .44], [19, .42], [20, .4], [12, .24, 'f', .4], [25, .27], [35, .25]], hit: .14 }   // in no hurry at all, and a stop to see what the keeper does
 };
-// whose they are: team and shirt number
-const RUO = { POR9: 'showman', POR7: 'showman', POR8: 'skiphop', ITA8: 'bounce', ITA9: 'lazy', FRA8: 'dainty', BRA10: 'linger', ENG9: 'machine', ENG10: 'nolook', GER9: 'glide', ARG10: 'stroll' };
+// whose they are: a player's ID in squads.js where the man himself is in the team, otherwise team and slot
+const RUO = { P0011: 'machine', P0021: 'stroll', P0031: 'skiphop', P0033: 'showman', ITA8: 'bounce', ITA9: 'lazy', FRA8: 'dainty', BRA10: 'linger', ENG10: 'nolook', GER9: 'glide' };
 // hit: from the standing foot landing to the ball going (the harder he's running, the quicker)
 const RUS = { d: 16, nat: [15.4, 23.6] };   // d: how far he travels in that time   nat: a step at a walk and at a run
 let ruOnly = null, ruTm = null;    // (for testing: everybody does this one, at this pace)
 // which one: every player has a favourite and another he sometimes does, picked by his stats and always the same two. Never the last one seen again
 function ruPick(P) {
   const p = P.shooter; if (ruOnly) return ruOnly;
-  const o = RUO[p.team.d.c + p.num]; if (o) return ruLast = o;
+  const o = RUO[p.sid] || RUO[p.team.d.c + p.num]; if (o) return ruLast = o;
   if (!p.ruk) {
     const s = p.st || { fin: 60, pow: 65, cur: 60, lng: 60, cmp: 60 }, g = seeded(p.team.ti * 613 + p.num * 97 + 11); g(); g();
     const L = Object.keys(RU).filter(k => RU[k].w).map(k => [k, clamp(RU[k].w(s, p), .25, 3)]), deal = () => { let r = g() * L.reduce((a, q) => a + q[1], 0); for (let i = 0; i < L.length; i++) { r -= L[i][1]; if (r <= 0) return L.splice(i, 1)[0][0]; } return L.pop()[0]; };
@@ -6457,6 +6487,7 @@ function shirtTex(p) {
     g.font = '900 64px Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     g.lineWidth = 10; g.strokeStyle = base; g.strokeText(p.num, w / 2, h * .42);
     g.fillStyle = trim; g.fillText(p.num, w / 2, h * .42);
+    if (p.name) { const t = p.name.toUpperCase(); g.font = '900 17px Nunito, sans-serif'; g.lineWidth = 6; g.strokeText(t, w / 2, 13, 104); g.fillText(t, w / 2, 13, 104); }
     // the badge: a small triangle on the left of the chest
     const bx = w * .1; g.fillStyle = gk ? PAL.paperCream : trim;
     g.beginPath(); g.moveTo(bx - 7, 25); g.lineTo(bx + 7, 25); g.lineTo(bx, 37); g.closePath(); g.fill();
@@ -6530,6 +6561,7 @@ function modelInit() {
     return G;
   };
   MD.geo = geo(M, true); MD.hair = M.hair.map(h => geo(h, false)); MD.reg = M.regions;
+  MD.hair = MD.hair.concat(HAIRSHAPE.map(h => hairShape(h, M.rest.hc[2])));
   // the rest pose: torso and head square to the world; each limb's resting direction and its front, relative to the torso
   const Rr = M.rest, I = { r2: [0, 1, 0], u2: [0, 0, 1], f2: [1, 0, 0] }, loc = v => [v[1], v[2], v[0]];
   const nrm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
@@ -6542,6 +6574,31 @@ function modelInit() {
   MD.inv = MD.rest.map(m => m.clone().invert());
   // hair: one instanced mesh per style, coloured per player
   MD.hairM = MD.hair.map(G => { const m = new THREE.InstancedMesh(G, PMAT, 24); m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, _col.set(PAL.inkDark)); m.count = 0; GL.scene.add(m); return m; });
+}
+// more hairstyles, made from the three caps in model.js: [which cap, where each point goes (x side, y up, z front, from the middle of the head), a bun or tail: middle and size]
+const fadeK = (y, k) => 1 - k * clamp((1.9 - y) / 1.3, 0, 1) - .22 * clamp((.6 - y) / 1.2, 0, 1);
+const HAIRSHAPE = [
+  [1, (x, y, z) => [x * .965, y * .965, z * .965]],                                                               // 3 very short
+  [1, (x, y, z) => { const k = fadeK(y, .13); return [x * k, y, z * k]; }],                                       // 4 fade: nothing on the sides
+  [2, (x, y, z) => { const k = fadeK(y, .16); return [x * k, y > 0 ? y * 1.1 : y, z * k]; }],                     // 5 curls on top, faded sides
+  [0, (x, y, z) => { const f = y > 0 ? clamp((z + 1) / 5, 0, 1) : 0; return [x * .98, y * (1 + .3 * f), z * (1 + .06 * f)]; }],   // 6 quiff
+  [0, (x, y, z) => { const b = y < 0 && z < 2 ? 1.5 : 1; return [x * 1.09, y * (y > 0 ? 1.08 : b), z * 1.06]; }],                 // 7 medium
+  [0, (x, y, z) => { const b = y < .5 && z < 1.5 ? (y - .5) * 2.1 : 0; return [x * 1.08, y > 0 ? y * 1.05 + b : y + b, z < 0 ? z * 1.1 : z * 1.03]; }],   // 8 long
+  [2, (x, y, z) => { const k = 1 + .1 * clamp((y + 2) / 3, 0, 1); return [x * k, y * k, z * k]; }],               // 9 small afro
+  [2, (x, y, z) => { const k = 1 + .38 * clamp((y + 2.6) / 3, 0, 1); return [x * k, y * k, z * (z > 0 ? 1 + (k - 1) * .7 : k)]; }],   // 10 big afro
+  [2, (x, y, z) => { const k = fadeK(y, .16); return [x * k, y > 1 ? 1 + (y - 1) * 1.75 : y, z * k]; }],          // 11 high top
+  [1, (x, y, z) => { const m = Math.exp(-x * x / 1.7), k = fadeK(y, .13); return [x * k * (1 - .1 * (1 - m)), y > 0 ? y * (.93 + .42 * m) : y, z * k * (.96 + .1 * m)]; }],   // 12 mohawk
+  [2, (x, y, z) => { const b = y < .5 && z < 1.8 ? (y - .5) * 2.3 : 0; return [x * 1.08, y > 0 ? y * 1.05 + b : y + b, z < 0 ? z * 1.12 : z]; }],   // 13 long dreads
+  [0, (x, y, z) => [x * .98, y * .98, z * .98], [0, 5, -1.1, 1.6, 1.4, 1.6]],                                  // 14 top knot
+  [0, (x, y, z) => [x * .98, y * .98, z * .98], [0, 1.9, -4.4, 1.7, 1.7, 1.5]],                                       // 15 bun
+  [0, (x, y, z) => [x * .98, y * .98, z * .98], [0, -.9, -4.7, 1.4, 3.3, 1.3]],                                  // 16 ponytail
+  [1, (x, y, z) => { const f = clamp((z - .6) / 2, 0, 1) * clamp((y - .5) / 2, 0, 1); return [x * (.98 - .22 * f), y * (.98 - .22 * f), z * (.98 - .22 * f)]; }]   // 17 receding
+];
+function hairShape([cap, move, ball], cy) {
+  const G = MD.hair[cap].clone(), P = G.attributes.position; let I = Array.from(G.index.array), V = [];
+  for (let i = 0; i < P.count; i++) { const q = move(P.getX(i), P.getY(i) - cy, P.getZ(i)); V.push(q[0], q[1] + cy, q[2]); }
+  if (ball) { const B = new THREE.SphereGeometry(1, 12, 8), A = B.attributes.position, n = P.count; for (let i = 0; i < A.count; i++) V.push(A.getX(i) * ball[3] + ball[0], A.getY(i) * ball[4] + ball[1] + cy, A.getZ(i) * ball[5] + ball[2]); I = I.concat(Array.from(B.index.array, i => i + n)); B.dispose(); }
+  const H = new THREE.BufferGeometry(); H.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); H.setIndex(I); H.computeVertexNormals(); return H;
 }
 // the kit colours, by region of the model (the shirt itself comes from its texture: pattern and number)
 function kitMaterial(st) {
@@ -6580,7 +6637,8 @@ function syncModel(p, md, rec, eye) {
   boneFrames(R, R.s, _fr);
   for (let i = 0; i < BONES.length; i++) md.bones[i].matrixWorld.copy(_fr[i]);
   // hair rides on the head bone
-  const H = MD.hairM[md.hs], n = H.count; if (n < 24 && !eye) { _hm.multiplyMatrices(_fr[1], MD.inv[1]); H.setMatrixAt(n, _hm); H.setColorAt(n, md.hair); H.count = n + 1; }
+  const H = MD.hairM[md.hs], n = H ? H.count : 24; if (n < 24 && !eye) {   // (bald: none)
+    _hm.multiplyMatrices(_fr[1], MD.inv[1]); H.setMatrixAt(n, _hm); H.setColorAt(n, md.hair); H.count = n + 1; }
 }
 function syncPlayers() {
   const seen = new Set();
@@ -6777,6 +6835,11 @@ function drawArrow() {
     ctx.beginPath(); ctx.moveTo(x - s, y - 1.2 * s); ctx.lineTo(x + s, y - 1.2 * s); ctx.lineTo(x, y); ctx.closePath(); ctx.fill(); ctx.stroke();
   };
   const c = ctlShown(); if (c && c.rig) tri(c, PAL.ochreGold, 1);
+  // his name above the marker (not while the power bar's there)
+  if (c && c.rig && c.name && !c.charge) {
+    const hc = c.rig.hc, [x, y] = scr(hc[0], hc[1], hc[2] + 16), s = clamp(H / 150, 4.5, 9), m = s * 2.4;
+    if (x > m && x < W - m && y > m * 2 && y < H - m) { ctx.font = `900 ${clamp(H / 46, 13, 20)}px Nunito, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = PAL.inkDark; ctx.fillStyle = PAL.paperCream; ctx.strokeText(c.name, x, y - 1.9 * s); ctx.fillText(c.name, x, y - 1.9 * s); }
+  }
   // a smaller cream marker over the team-mate your pass would go to
   const pk = pickShown(); if (pk && pk.rig) tri(pk, PAL.paperCream, .75);
 }
@@ -6932,7 +6995,7 @@ function showResult() {
   $('rsScore').textContent = isPens ? `${A.d.c} ${pa} – ${pb} ${B.d.c}` : `${A.d.c} ${A.score} – ${B.score} ${B.d.c}`;
   $('rsInfo').textContent = w < 0 ? 'A draw!' : isPens ? `${S.teams[w].d.n} win the shootout!` : `${S.teams[w].d.n} win${P && P.winner >= 0 ? ` ${Math.max(pa, pb)}–${Math.min(pa, pb)} on penalties` : ''}!`;
   if (S.forfeit >= 0) $('rsInfo').textContent = `${S.teams[S.forfeit].d.n} had too many sent off. ${S.teams[1 - S.forfeit].d.n} win by forfeit!`;
-  $('rsGoals').innerHTML = [0, 1].map(ti => { const g = S.goals.filter(x => x.t === ti); return g.length ? `<b>${esc(S.teams[ti].d.c)}</b> ` + g.map(x => `#${x.num} ${x.min}'${x.own ? ' (og)' : ''}`).join(', ') : ''; }).filter(Boolean).join('<br>');
+  $('rsGoals').innerHTML = [0, 1].map(ti => { const g = S.goals.filter(x => x.t === ti); return g.length ? `<b>${esc(S.teams[ti].d.c)}</b> ` + g.map(x => `${x.name ? esc(x.name) : '#' + x.num} ${x.min}'${x.own ? ' (og)' : ''}`).join(', ') : ''; }).filter(Boolean).join('<br>');
   const btns = [];
   if (S.mode === 'cup') {
     if (!S.recorded && S.cup) { S.recorded = true; cupRecord(w === 0 ? S.cup.me : S.teams[1].ti, A.score, B.score, !!(P && P.winner >= 0)); }
