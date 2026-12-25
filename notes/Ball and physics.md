@@ -3,7 +3,7 @@
 Back to [[Turf 11]]
 
 - The ball rolls, bounces, spins and curves. Nets are real cloth.
-- **Dribbling:** the game plays with a ball that's always within reach (`ballTick`). The ball you *see* (`visTick`) either rolls in a straight line or has a foot on it: little pushes, cuts with the inside or outside, and on sharp turns the side of the foot guiding it round close to him (never a foot on top). His leg is put on the ball in a drawing-only copy of his skeleton (`V.rig`). `visTick` only changes the picture, never the play.
+- **Dribbling:** there is one ball, and what you see is what is played. It rolls in a straight line and only a touch of a foot changes that (`dribTick`, `dribTouch`, numbers in `DB`). To stop or turn right round he kills it first, then takes it with him. If he has knocked it too far to turn yet, he goes and gets it (`dribStep`). `visTick` only draws the legs, in a copy of his skeleton (`V.rig`): out to the ball for the touch, then back. Never a foot on top.
 - A ball knocked further ahead is easier for a defender to steal.
 - Code: `game.js` (ball, tackles, shots).
 

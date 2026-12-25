@@ -16,9 +16,24 @@ Back to [[Turf 11]]
 - Shooting: `shotWorth` rates the chance (how much of the goal he sees, who is in the way). He shoots when it is good enough (`need`), works it closer or finds someone better placed if not, and settles for less when he is about to lose it. He picks the corner the keeper is further from, and may hit it first time (`first`). His shots stray the same way as yours, only `aim` depends on the level. From just outside the box he has a go when he's fairly central with a clear sight of goal (`dare` is how often, `far` how cleanly he strikes it), and drives it rather than curling it. Beyond about 17 m the keeper saves nearly everything, so he doesn't bother.
 - Keeping or passing (`aiCarrier`): he takes a touch and a look first (`look`), then compares keeping it (`carry`, `steer`) with his best pass (`bestPass`). The closer the man on him, the less he waits. Near his own goal he plays it safe or clears it (`clearIt`).
 - Passing: `passOdds` guesses how likely a pass is to get there past everybody on its way, and `lossAt` what losing it there would cost, so he stops playing hopeful balls. Balls in the air count as a gamble (`airOdds`). A free winger gets a bonus.
-- Dribbling (`canTake`, `takeOn`): slows up to a defender, dips one way, goes the other and pushes past. `flair` is how often he fancies it. He gives up if a second man is close. Top speeds have not changed.
+- Dribbling (`canTake`, `takeOn`): slows up to a defender, dips one way, goes the other and pushes past. `flair` is how often he fancies it. He gives up if a second man is close. Top speeds have not changed. The best dribblers do it with a skill ([[Dribbling and tap-to-sprint]]).
 - Runs (`runBrain`): in behind, overlaps, late into the box, to meet a cross, and one-twos (`giveGo`). `runs` is how many at once, `rest` how long a man waits before going again. Wingers stay wide and high in attack.
 - Match sense: breaks quickly for 6 s after winning it (`wonIt`), pushes up when losing and keeps it when winning late (`moodOf`), and leans to the side you attack most (`T.hab`). Mistakes come from pressure, not at random (`rushed`).
 - AI plan: all five steps are built. The levels were tuned with a test robot playing your side; the last word is how it feels to play.
 - Keepers have their own dives and saves (the eight dives are in [[Animations]]). They come out for a man clean through, a ball in behind and a high ball near goal ("Coming off his line" in `README.md`). `aiBeat` is how the computer beats a keeper who's come out.
 - How they look: [[Player model]]. How they move: [[Animations]]. The ball: [[Ball and physics]].
+
+## Kick-offs and throw-ins
+- **Kick-off** (`koTick`): it's not in play till it's kicked. Everyone's in their own half and the other side is outside the circle. The kicker stands over the ball and walks round it as you aim. Pass, through ball or a long one, any direction; after 8 s he plays it himself.
+- **No second touch** (`b.no`): whoever takes a kick-off, throw-in, corner, free kick or goal kick can't touch it again till somebody else has.
+- **Throw-ins** (`throwBrain`, `THR`): five players move for the thrower. One comes short, one shows down the line and they swap every 1.7 s; one's inside, one's behind him and one goes in behind. A full back or winger takes it if he's near enough.
+- He looks for whoever's free (`throwPick`) until you point somewhere. The computer waits up to about 3 s for somebody to get free.
+- Throws are flatter and quicker (`throwT`). The receiver lets it drop and cushions it away from the line.
+- Tested, forced throws on Hard, computer v computer: first touch to the thrower's side 61% -> 100%, still theirs 2.5 s later 41% -> 78%.
+
+## Defending
+- **Locking on** (`lockOn`, numbers in `LK`): close to the man on the ball, your player squares up and helps you stay between him and your goal. White ring under him. He follows late and at a jog, so a burst or a good dribble still beats him. Pull away to let go.
+- **The box, both teams** (`inDanger`, `setGuards`): one goes to the man, one's behind, two stand in the way of a shot at each post. Fewer slides in there, so fewer penalties.
+- **Blocks** (`blockTick`, `BLOCK`): when a shot's hit, whoever's near enough sticks a leg out or throws himself across it. Your own player doesn't do it by himself: slide.
+- **Your centre backs** (`backLine`): they don't chase out, they sprint back into line, and stay central when it's wide. If one's out, the other slides across, the full back tucks in and a midfielder drops in.
+- Tested on Hard with a robot of average skill: goals against 3.8 -> 1.9 a match. A weak one who only runs at the ball: 9.6 -> about 5.5.

@@ -177,7 +177,7 @@ const S = { phase: 'menu', demo: true, mode: 'demo', teams: [], players: [], bal
   now: 0, paused: false, pens: null, cup: null, last: null, ftPens: false, recorded: false, hintOn: true, stats: {} };
 const cam = { x: CX, y: CY, zoom: 1, shake: 0 };
 const PARTS = [], PRED = [];
-const newStats = () => ({ goals: 0, shots: 0, finesse: 0, power: 0, passes: 0, throws: 0, corners: 0, goalkicks: 0, saves: 0, tackles: 0, lofts: 0, nicks: 0, heavy: 0, fouls: 0 });
+const newStats = () => ({ goals: 0, shots: 0, finesse: 0, power: 0, passes: 0, throws: 0, corners: 0, goalkicks: 0, saves: 0, tackles: 0, lofts: 0, nicks: 0, heavy: 0, fouls: 0, blocks: 0 });
 
 // attack frame: a = distance from a team's own goal line
 const toA = (T, x) => T.dir === 1 ? x : PW - x;
@@ -428,6 +428,13 @@ async function crowdMake() {
     k.air(800, .5, [[0, 0], [.12, .4], [.6, .4], [2.9, 0]]); k.claps(760, () => .25 + Math.random() * 2.4, .2); for (let i = 0; i < 5; i++) k.whistle(rnd(.3, 2), .05);
   });
   const clap = await crowdClip(4, k => { const b = k.blocks(['eh', 'ah'], 7); k.claps(2100, () => { const u = Math.random(); return 3.8 * (u < .5 ? u * .8 : .4 + (u - .5) * 1.15); }, .3); for (let i = 0; i < 24; i++) k.voice(pick(b), rnd(.1, 2.8), rnd(.3, .8), rnd(.05, .13), [1, 1.4, 1.2]); k.air(1500, .5, [[0, 0], [.4, .06], [3, .05], [3.9, 0]]); });
+  // o-LE: short and low, then long and up
+  const ole = await crowdClip(1.9, k => {
+    const o = k.blocks(['oh'], 8), e = k.blocks(['eh'], 10);
+    for (let i = 0; i < 110; i++) k.voice(o[i % 8], .02 + Math.random() * .06, rnd(.2, .28), rnd(.14, .28), [.92, .96, 1]);
+    for (let i = 0; i < 170; i++) k.voice(e[i % 10], .27 + Math.random() * .07, rnd(.65, 1.1), rnd(.18, .34), [1.2, 1.36, 1.34, 1.2, .98]);
+    k.air(600, .5, [[0, 0], [.08, .2], [.24, .1], [.34, .45], [1, .2], [1.8, 0]]);
+  });
   // two songs, 16 beats each at 112 to the minute: a tune everyone sings (our own), and one that's mostly clapping
   const BT = 60 / 112, TUNE = [[0, 1, 165], [1, 1, 165], [2, .5, 196], [2.5, .5, 165], [3, 1, 147], [4, 1, 131], [5, 1, 147], [6, 1.8, 165], [8, 1, 165], [9, 1, 196], [10, .5, 220], [10.5, .5, 196], [11, 1, 165], [12, 1, 147], [13, 1, 131], [14, 1.8, 110]];
   const chant = await crowdClip(16 * BT + 1.1, k => {
@@ -440,7 +447,7 @@ async function crowdMake() {
     for (const o of [0, 8]) { for (const t of one) { k.claps(120, () => Math.max(0, (o + t) * BT + (Math.random() + Math.random() - 1) * .03), .34); k.drum((o + t) * BT, .55); } for (const t of [6.5, 7]) for (let i = 0; i < 60; i++) k.voice(pick(b), (o + t) * BT + rnd(-.02, .05), rnd(.2, .32), rnd(.2, .36), [1, 1.2, .95]); }
     k.air(520, .5, [[0, .08], [8, .1], [9.4, 0]]);
   });
-  CRW.made = { bed, clips: { roar, groan, gasp, ooh, boo, cheer, clap, chant, claps } }; crowdWire();
+  CRW.made = { bed, clips: { roar, groan, gasp, ooh, boo, cheer, clap, chant, claps, ole } }; crowdWire();
 }
 function crowdWire() {
   if (!CRW.made || !AC || CRW.clips) return; const { bed, clips } = CRW.made;
@@ -456,7 +463,7 @@ function crowdPlay(n, v, wait = 0, f = 12000, rate = rnd(.96, 1.04), pan = 0) {
   s.connect(lp); lp.connect(g); if (pan && AC.createStereoPanner) { const p = AC.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(CRW.one); } else g.connect(CRW.one); s.start(t); return true;
 }
 // a side of the ground has its say. Yours are loud and all round you; theirs are fewer and farther off. The same thing isn't said twice on top of itself
-const SAID = {}, SAY_GAP = { goal: 2, miss: 1.4, boo: 4, cheer: 2, clap: 3, chant: 6, claps: 6 };
+const SAID = {}, SAY_GAP = { goal: 2, miss: 1.4, boo: 4, cheer: 2, clap: 3, chant: 6, claps: 6, ole: 1.5 };
 function crowdSay(kind, ti, v = 1) {
   if (S.demo || !CRW.clips) return false; const now = CROWD.t, mine = S.human < 0 || ti === S.human, k = kind + ti; if (now - (SAID[k] == null ? -99 : SAID[k]) < SAY_GAP[kind]) return false; SAID[k] = now;
   const pan = (ti === CROWD.left ? -1 : 1) * (mine ? .15 : .5), r = () => crn(.96, 1.04), say = (n, a, b, w = 0, rate = r()) => crowdPlay(n, (mine ? a : b) * v, w, mine ? 12000 : 1600, rate, pan);
@@ -465,7 +472,7 @@ function crowdSay(kind, ti, v = 1) {
     if (mine) { crowdPlay('roar', 1.4 * v, .02, 12000, r()); crowdPlay('roar', .95 * v, .1, 900, .72); crowdPlay('cheer', .8 * v, 1.5, 12000, r()); CRW.lift = 9; CRW.hush = 0; }   // (the second one's the rumble of the stands)
     else { crowdPlay('groan', 1 * v, .03, 12000, r()); crowdPlay('roar', .42 * v, .2, 1500, r(), pan); CRW.hush = 9; CRW.lift = 0; }                                            // (yours go quiet, and there's only their corner)
   } else if (kind === 'miss') { say('ooh', 1.2, .42, .02); say('clap', .4, .1, 1.3); if (!mine) crowdPlay('cheer', .4 * v, .5, 9000, r()); }                                      // (you've got away with it)
-  else say(kind, { boo: 1, cheer: .85, clap: .7, chant: .75, claps: .8 }[kind], { boo: .4, cheer: .35, clap: .25, chant: .34, claps: .32 }[kind], 0, kind === 'chant' || kind === 'claps' ? 1 : r());
+  else say(kind, { boo: 1, cheer: .85, clap: .7, chant: .75, claps: .8, ole: 1 }[kind], { boo: .4, cheer: .35, clap: .25, chant: .34, claps: .32, ole: .42 }[kind], 0, kind === 'chant' || kind === 'claps' ? 1 : r());
   return true;
 }
 // how it ended. good: for you   v: how much it mattered
@@ -617,7 +624,7 @@ function placePlayer(p, x, y, face) {
   p.x = x; p.y = y; p.vx = p.vy = p.dvx = p.dvy = 0; p.face = face;
   p.yaw = face; p.look = 0; p.mv = 0; p.dF = 1; p.dR = 0; p.kT = p.hdT = p.rT = p.cT = p.pT = 9; p.dist = null; p.bH = 0; p.gw = p.hw = p.aw = p.sw = p.tw = p.jw = 0; p.rig = p.rd = p.fs = null; p.plw = 0; p.carryC = false; p.aF = p.tr = 0; p.sp0 = 0; p.hd = null;
   p.state = 'run'; p.stT = 0; p.jz = p.jvz = 0; p.autoUntil = 0; p.charge = null; p.buffer = null; p.celeb = null; p.wind = null; p.tap = null;
-  p.stagger = 0; p.job = p.off = null; p.holding = false; p.armsUp = false; p.sad = false; p.kickCD = 0; p.ka = null; p.dv = null; p.ik = null; p.setW = 0; p.spread = 0; p.spW = 0; p.gm = p.rk = null; p.rush = p.ro = 0;
+  p.stagger = 0; p.bt = null; p.inA = p.pdA = null; p.skT = 0; p.job = p.off = null; p.holding = false; p.armsUp = false; p.sad = false; p.kickCD = 0; p.ka = null; p.dv = null; p.ik = null; p.setW = 0; p.spread = 0; p.spW = 0; p.gm = p.rk = null; p.rush = p.ro = 0;
   p.fl = p.re = p.reK = null; p.limp = p.yo = 0; p.act = p.eye = null; p.shk = 0; p.fin = p.lp = p.hnd = p.ru = p.ln = p.pnt = null; p.pin = p.free = false; p.z = p.nj = 0;
 }
 // spin: how fast a curled ball turns (radians per second); gf: gravity on it (a struck shot falls slower than a lofted ball);
@@ -671,7 +678,11 @@ function setupKickoff(ti, quiet) {
     T.ctl = null; T.lostAt = -9; T.passPick = null; T.swK = ''; T.swT = 0;
   }
   S.possTeam = -1; placeRef(CX - S.teams[ti].dir * 130, CY - 170, Math.atan2(170, S.teams[ti].dir * 130));
-  b.owner = kicker; b.last = kicker; b.lastTeam = ti; kicker.gotBallAt = S.now;
+  // the ball's on the spot and it's not in play till it's kicked: he stands over it, on the far side from where he'll play it
+  b.placed = true; b.no = null; b.last = kicker; b.lastTeam = ti; kicker.gotBallAt = S.now;
+  const to = koPick(S.teams[ti], kicker) || partner, aim = to ? Math.atan2(to.y - CY, to.x - CX) : S.teams[ti].dir > 0 ? Math.PI : 0;
+  S.ko = { team: ti, tk: kicker, aim, a: aim + Math.PI, r: 30, t: 0, live: false, go: null, delay: S.demo ? .15 : rnd(.3, .7) };
+  placePlayer(kicker, CX + Math.cos(S.ko.a) * 30, CY + Math.sin(S.ko.a) * 30, aim);
   if (S.human >= 0) { const HT = S.teams[S.human]; setCtl(HT, HT.idx === ti ? kicker : nearestTo(HT, CX, CY, true)); }
   if (!S.demo && !quiet) toast('Kick off');
 }
@@ -683,7 +694,7 @@ function step(dt) {
   S.now += dt; fpTick(dt);
   partsTick(dt); bbTick(dt); deadTick(dt);
   switch (S.phase) {
-    case 'kickoff': S.phaseT -= dt; idleTick(dt); if (S.phaseT <= 0) { S.phase = 'play'; sfx('whistle', 1); } break;
+    case 'kickoff': koTick(dt); break;
     case 'play': playTick(dt); break;
     case 'restart': restartTick(dt); break;
     case 'goal': goalTick(dt); break;
@@ -697,6 +708,28 @@ function step(dt) {
   visTick(dt); feetTick(dt);
   recTick(); replayTick(dt);
   clearEdges();
+}
+// ---------- the kick-off ----------
+// The real rules: everyone in their own half, the other side outside the circle, nobody moves off till it's been kicked. He can
+// play it any way he likes, but he can't touch it again until somebody else has (b.no, the same for every set piece)
+const koPick = (T, k) => { let best = null, bs = -1e9; for (const r of T.players) { if (r.gk || r === k) continue; const d = hyp(r.x - CX, r.y - CY); if (d < 60 || d > 620) continue; const s = rnd(0, 130) - d * .14 + (r.role === 'F' || r.pos === 'CM' ? 60 : 0); if (s > bs) { bs = s; best = r; } } return best; };
+function koTick(dt) {
+  const K = S.ko; S.phaseT -= dt;
+  if (K && !K.live && S.phaseT <= 0) { K.live = true; if (!S.demo) sfx('whistle', 1); }
+  if (!K) { idleTick(dt); if (S.phaseT <= 0) S.phase = 'play'; return; }
+  const p = K.tk, T = p.team, b = S.ball, me = S.human === T.idx;
+  if (me && !K.go) { const iv = inputVec(); if (iv.x || iv.y) K.aim = Math.atan2(iv.y, iv.x); T.passPick = K.live ? pickTarget(p, Math.cos(K.aim), Math.sin(K.aim), { gk: true, cone: .5, max: 1300 }) : null; }
+  // he walks round the ball to the far side of where he's aiming, then a step in and he plays it
+  K.a += clamp(angDiff(K.a, K.aim + Math.PI), -4.5 * dt, 4.5 * dt); if (K.go) K.r = Math.max(PR + 5, K.r - 120 * dt);
+  const vx = (b.x + Math.cos(K.a) * K.r - p.x) / dt, vy = (b.y + Math.sin(K.a) * K.r - p.y) / dt, v = hyp(vx, vy), m = Math.min(1, 150 / (v || 1));
+  p.vx = vx * m / .85; p.vy = vy * m / .85;
+  idleTick(dt);
+  if (!K.live) return;
+  K.t += dt;
+  if (K.go) { if (K.r <= PR + 5 && Math.abs(angDiff(K.a, K.aim + Math.PI)) < .1 || K.t - K.goT > 1.2) { const g = K.go; K.go = null; b.placed = false; b.owner = p; g(); } return; }
+  const act = f => { K.go = f; K.goT = K.t; }, ax = Math.cos(K.aim), ay = Math.sin(K.aim), auto = () => { const r = koPick(T, p); if (r) { K.aim = Math.atan2(r.y - b.y, r.x - b.x); act(() => { passTo(p, r); if (me) setCtl(T, r); }); } else act(() => humanPass(p, ax, ay)); };
+  if (me) { if (hit('pass')) act(() => humanPass(p, ax, ay)); else if (hit('thru')) act(() => humanThrough(p, ax, ay)); else if (hit('chip') || hit('shoot')) act(() => humanChip(p, ax, ay, .6)); else if (K.t > 8) auto(); }
+  else if (K.t > K.delay) auto();
 }
 function idleTick(dt) {
   const b = S.ball;
@@ -713,6 +746,7 @@ function playTick(dt) {
   for (const p of S.players) timers(p, dt);
   if (S.human >= 0 && !(S.pk && S.pk.live && S.pk.humanKeeps)) humanTick(S.teams[S.human], dt, false);
   for (const p of S.players) if (!isCtl(p)) aiTick(p, dt);
+  blockTick(); skillTick(dt);
   physicsPlayers(dt);
   for (const p of S.players) stateContacts(p);
   ballTick(dt);
@@ -739,7 +773,9 @@ function restartTick(dt) {
   else if (!ready) seqTick(R, T, tk, dt);
   else {
     R.rt = S.rp ? 0 : R.rt + dt;   // (nobody takes it till the replay's over)
-    if (S.human === T.idx && R.rt > .3) { const iv = inputVec(); if (iv.x || iv.y) R.aim = Math.atan2(iv.y, iv.x); }
+    if (S.human === T.idx && R.rt > .3) { const iv = inputVec(); if (iv.x || iv.y) { R.aim = Math.atan2(iv.y, iv.x); R.aimed = true; } }
+    // a throw: he looks for whoever's free, until you point somewhere yourself
+    if (R.kind === 'throw' && !R.aimed) { const o = throwPick(tk); R.pick = o; if (o) R.aim += clamp(angDiff(R.aim, Math.atan2(o.r.y - tk.y, o.r.x - tk.x)), -6 * dt, 6 * dt); }
     if (S.human === T.idx) T.passPick = R.kind === 'corner' ? null : pickTarget(tk, Math.cos(R.aim), Math.sin(R.aim), { gk: true, cone: .5, max: tk.holding ? 650 : 1300 });
     tk.faceTo = R.go ? Math.atan2(S.ball.y - tk.y, S.ball.x - tk.x) : R.aim;
     // a corner or a goal kick: a short run-up to the ball, then the kick
@@ -754,12 +790,11 @@ function restartTick(dt) {
   const act = f => { if (R.kind === 'throw') f(); else { R.go = f; R.goT = R.rt; } };
   if (S.human === T.idx) {
     const ax = Math.cos(R.aim), ay = Math.sin(R.aim);
-    if (R.kind === 'throw') tk.face = R.aim;
     if (hit('pass')) act(() => humanPass(tk, ax, ay));
     else if (hit('thru')) act(() => humanThrough(tk, ax, ay));
     else if (hit('chip') || hit('shoot')) act(() => humanChip(tk, ax, ay, .6));
     else if (R.rt > 8) act(() => aiRestartKick(tk, R));
-  } else if (R.rt > R.delay) act(() => aiRestartKick(tk, R));
+  } else if (R.rt > R.delay && (R.kind !== 'throw' || !R.pick || R.pick.od > 62 || R.rt > R.delay + 2.6)) act(() => aiRestartKick(tk, R));
 }
 function goalTick(dt) {
   const C = S.celebrate; if (C.st && gsTick(C, dt)) return;
@@ -807,7 +842,7 @@ function teamContext(dt) {
     if (T.oppHas && !wasOpp) T.lostAt = S.now;
     // which side they keep coming down (-1 to 1): it takes about a minute to notice, and the better levels lean that way
     if (T.oppHas && S.phase === 'play' && toA(S.teams[1 - T.idx], b.x) > PW * .45) T.hab = (T.hab || 0) + (clamp((b.y - CY) / 600, -1, 1) - (T.hab || 0)) * dt * .035;
-    T.chaser = T.presser = T.cover = null;
+    T.chaser = T.presser = T.cover = null; T.guards = null; backLine(T);
     // the deepest outfield player of the other side: our forwards don't stand beyond it
     let line = 0; for (const q of S.teams[1 - T.idx].players) if (!q.gk) line = Math.max(line, toA(T, q.x));
     T.oppLine = line;
@@ -819,7 +854,7 @@ function teamContext(dt) {
         // meet the pass just before it arrives, unless an opponent could get to it first: then go and get it early
         const tArr = (b.arriveAt || 0) - S.now; let tOpp = 9;
         for (const q of S.teams[1 - T.idx].players) if (q.state === 'run' && !q.gk) tOpp = Math.min(tOpp, interceptFor(q).t);
-        T.meetT = tOpp < tArr + .1 ? 0 : Math.max(0, tArr - .45);
+        T.meetT = b.thr ? (tOpp < tArr - .12 ? 0 : Math.max(0, tArr - .07)) : tOpp < tArr + .1 ? 0 : Math.max(0, tArr - .45);   // (a throw: let it come down to him)
         if (b.intended !== ctl) { T.chaser = b.intended; T.chaseP = interceptFor(b.intended, T.meetT).pt; }
         continue;
       }
@@ -827,7 +862,7 @@ function teamContext(dt) {
       if (T.gkCall > S.now - .05) continue;
       for (const p of T.players) {
         if (p.state !== 'run' && p.state !== 'tackle') continue;
-        if (p.gk) continue;   // (he makes up his own mind: gkLoose)
+        if (p.gk || barred(p)) continue;   // (the keeper makes up his own mind: gkLoose)
         const r = interceptFor(p), t = r.t;
         if (t < bt) { bt = t; best = p; bp = r.pt; }
       }
@@ -839,17 +874,18 @@ function teamContext(dt) {
       T.chaser = best; T.chaseP = bp;
     } else if (T.oppHas && !own.holding) {
       // the presser is whoever can get across the carrier's path soonest (someone in front of them, not someone chasing from behind)
-      let best = null, bd = 1e9, second = null, sd = 1e9;
+      let best = null, bd = 1e9, second = null, sd = 1e9; const box = inDanger(T, own.x, own.y), mine = S.human === T.idx && !box;
       for (const p of T.players) {
         if (p.gk || p.state !== 'run' || p === ctl) continue;
-        const d = interceptFor(p).t - (p === T.lastPresser ? .25 : 0);
+        const d = interceptFor(p).t - (p === T.lastPresser ? .25 : 0) + (mine && p.pos === 'CB' && (hyp(p.x - own.x, p.y - own.y) > 90 || toA(T, p.x) > toA(T, own.x)) ? 1.3 : 0);   // (your centre backs don't go chasing out)
         if (d < bd) { second = best; sd = bd; best = p; bd = d; } else if (d < sd) { second = p; sd = d; }
       }
       if (ctl) {
-        if (best && (hyp(ctl.x - own.x, ctl.y - own.y) < 150 || interceptFor(ctl).t < bd)) { T.cover = best; best = null; }
+        if (best && (hyp(ctl.x - own.x, ctl.y - own.y) < 150 || interceptFor(ctl).t < bd)) { if (box && hyp(ctl.x - own.x, ctl.y - own.y) > 48) T.cover = second; else { T.cover = best; best = null; } }
       }
       else if (T.sk.cover) T.cover = second;
-      T.presser = T.lastPresser = best;
+      if (mine && T.cover && T.cover.pos === 'CB') T.cover = null;   // (he stays in the line behind them)
+      T.presser = T.lastPresser = best; setGuards(T, own, ctl);
     }
   }
 }
@@ -967,6 +1003,7 @@ function teamBrain(T) {
   if (c !== T.brainC) { T.brainC = c; T.brainT = Math.min(T.brainT, S.now + .05); }
   if (S.now < T.brainT) return;
   T.brainT = S.now + .2;
+  if (S.phase === 'restart' && R.kind === 'throw') { throwBrain(T, R); return; }
   const O = S.teams[1 - T.idx].players.filter(q => q.state !== 'fallen'), near = (x, y) => { let m = 1e9; for (const q of O) { const d = hyp(q.x - x, q.y - y); if (d < m) m = d; } return m; };
   const dn = near(cx, cy), ca = toA(T, cx); if (dn < PRESSED || S.phase === 'restart') T.pressAt = S.now;
   const pressed = S.now - (T.pressAt ?? -9) < 1.2, busy = T.players.filter(p => p.job && p.job.kind === 'short' && S.now - p.job.at < 1.1).length, want = Math.min(T.sk.help, Math.max(busy, pressed ? T.sk.help : T.sk.help > 1 ? 1 : 0));
@@ -1071,12 +1108,14 @@ function aiTick(p, dt) {
   const oppBall = b.owner && b.owner.team !== T;
   if (T.presser === p && oppBall) { aiPress(p, dt); return; }
   if (T.cover === p && oppBall) { aiCover(p); return; }
+  if (T.guards && oppBall) { const g = T.guards.find(g => g.p === p); if (g) { moveTo(p, g.x, g.y, hyp(g.x - p.x, g.y - p.y) > 30); p.faceTo = Math.atan2(b.y - p.y, b.x - p.x); return; } }
   if (p.job && T.att) { doJob(p); return; }
   // jog back into shape; only sprint when well out of position (and later still on the easier levels)
   // walk when nearly in place, jog when a bit out, sprint only when well out of position (later still on the easier levels)
   const h = homePos(p), d = hyp(h.x - p.x, h.y - p.y);
   // lost it with him the wrong side of the ball: he runs back (how willingly depends on the level), and jogs once he's behind it again
-  const back = oppBall && T.sk.track && p.role !== 'F' && toA(T, b.x) < PW * .72 && toA(T, p.x) > toA(T, b.x) - 120 && d > 200 - 120 * T.sk.track;
+  const line = S.human === T.idx && p.role === 'D' && !T.hasBall && !T.att && d > 60 && (toA(T, p.x) > toA(T, h.x) + 25 || p.pos === 'CB' && d > 110);   // (your back line gets straight back into place)
+  const back = line || oppBall && T.sk.track && p.role !== 'F' && toA(T, b.x) < PW * .72 && toA(T, p.x) > toA(T, b.x) - 120 && d > 200 - 120 * T.sk.track;
   moveTo(p, h.x, h.y, back || d > (oppBall ? 260 : 340) / Math.max(.6, T.sk.speed * T.sk.speed));
   const s = hyp(p.dvx, p.dvy), cap = back ? 1e9 : Math.max(40, d * 1.5); if (s > cap) { p.dvx *= cap / s; p.dvy *= cap / s; }
 }
@@ -1100,6 +1139,7 @@ function homePos(p) {
   if (att) { back = clamp(ba - PW * .37, PW * .1, PW * .5) + mood; depth = PW * .5; width = PH * .86; shift = .16; }
   else if (def) { back = clamp(ba - PW * .27, Math.max(PW * .055, Math.min(PW * .15, ba - 120)), PW * .42) + Math.max(0, mood); depth = PW * .3; width = PH * .58; shift = .37; }   // the back line holds around the edge of the box
   else { back = clamp(ba - PW * .3, PW * .08, PW * .45); depth = PW * .38; width = PH * .72; shift = .26; }
+  if (def && S.human === T.idx && p.pos === 'CB') shift = .24;   // (your centre backs stay in the middle when it's out wide)
   let a = back + (f.x - T.span.lo) / T.span.len * depth, y = CY + (f.y - .5) * width + (b.y - CY) * shift;
   // the wingers stay out by the line and level with the ball or ahead of it, so there's always a way out to them
   if (att && p.pos === 'WM') { a += PW * .1; y = CY + Math.sign(f.y - .5) * PH * .41 + (b.y - CY) * .08; }
@@ -1110,6 +1150,11 @@ function homePos(p) {
     a = Math.min(a, T.oppLine + (p.role === 'F' ? 25 : -40));                             // but nobody hangs around behind their defence
   }
   if (R && R.kind === 'corner' && R.team !== T.idx && p.role !== 'F') a = Math.min(a, BOX_D - 60);   // defending a corner: back into the box
+  // one of your centre backs is out of position: the others close the gap he's left
+  const H = def && S.human === T.idx ? T.hole : null; if (H && H.p !== p) {
+    if (p.pos === 'CB') y = lerp(y, H.y, .42); else if (p === H.cm) { a = Math.min(a, H.a + 45); y = lerp(y, H.y, .8); }
+    else if (p.pos === 'FB' && (f.y - .5) * (H.y - (CY + (b.y - CY) * .24)) > 0) y = lerp(y, H.y, .45);
+  }
   a = clamp(a, 60, PW - 110); y = clamp(y, 40, PH - 40);
   let x = fromA(T, a);
   if (att) {
@@ -1122,8 +1167,10 @@ function homePos(p) {
     const q = nearestOpp(x, y, T, true);
     if (q && q !== b.owner && hyp(q.x - x, q.y - y) < 230) {
       const gx = ownGoalX(T), gdx = gx - q.x, gdy = CY - q.y, gl = hyp(gdx, gdy) || 1;
-      const k = .5 + (T.sk.track || 0) * (toA(T, q.x) < PW * .4 ? .35 : .1), g = 70 - 30 * (T.sk.track || 0);   // (tighter near their own goal)
+      const nb = toA(T, q.x) < BOX_D + 60 && !T.sk.track, a0 = x, y0 = y;   // (in the box your side marks tight too)
+      const k = nb ? .8 : .5 + (T.sk.track || 0) * (toA(T, q.x) < PW * .4 ? .35 : .1), g = nb ? 40 : 70 - 30 * (T.sk.track || 0);   // (tighter near their own goal)
       x = lerp(x, q.x + gdx / gl * g, k); y = lerp(y, q.y + gdy / gl * g, k);
+      if (p.pos === 'CB' && S.human === T.idx) { x = a0 + clamp(x - a0, -50, 50); y = y0 + clamp(y - y0, -95, 95); }   // (your centre backs don't get dragged about by a runner)
     }
   }
   return { x: clamp(x, 20, PW - 20), y: clamp(y, 20, PH - 20) };
@@ -1131,27 +1178,27 @@ function homePos(p) {
 function aiPress(p, dt) {
   const o = S.ball.owner, T = p.team, sk = p.sk || T.sk, b = S.ball;
   // a moment to react to the new ball carrier before closing them down
-  if (S.now - T.lostAt < sk.react) { p.dvx = p.vx * .9; p.dvy = p.vy * .9; return; }
+  const box = inDanger(T, o.x, o.y); if (S.now - T.lostAt < sk.react * (box ? .4 : 1)) { p.dvx = p.vx * .9; p.dvy = p.vy * .9; return; }
   const gx = ownGoalX(T), gdx = gx - b.x, gdy = CY - b.y, gl = hyp(gdx, gdy) || 1, d = hyp(b.x - p.x, b.y - p.y);
   // they close the ball down everywhere (your own team-mates only in the zone they press in: further up they shadow it from a distance)
   const engaged = !sk.pressLine || toA(T, o.x) < sk.pressLine * PW || d < 150;
   // standing still with it: no need to wait for a mistake, he goes in and takes it
   const still = S.now - (o.movedAt ?? S.now) > sk.still;
   // near their own goal nobody waits: get to him and get in the way of the shot
-  const danger = !sk.pressLine && toA(T, o.x) < 620 && Math.abs(o.y - CY) < 420;
+  const danger = box || !sk.pressLine && toA(T, o.x) < 620 && Math.abs(o.y - CY) < 420;
   const off = !engaged ? 210 : still || p.stepUntil > S.now ? 2 : danger ? sk.contain * .4 : sk.contain;
   const tx = b.x + o.vx * .3 + gdx / gl * off, ty = b.y + o.vy * .3 + gdy / gl * off;
   // sprint to close down from far away, or to chase a carrier who is getting away (never on Easy)
   const away = (o.vx * (o.x - p.x) + o.vy * (o.y - p.y)) / (d || 1);
-  moveTo(p, tx, ty, engaged && (hyp(tx - p.x, ty - p.y) > sk.sprintFrom || (sk.sprintFrom < 1e8 && away > 60 && d > sk.contain + 25)));
+  moveTo(p, tx, ty, engaged && (box && d > 45 || hyp(tx - p.x, ty - p.y) > sk.sprintFrom || (sk.sprintFrom < 1e8 && away > 60 && d > sk.contain + 25)));
   if (!engaged) { const s = hyp(p.dvx, p.dvy), cap = RUN * .8 * p.spd; if (s > cap) { p.dvx *= cap / s; p.dvy *= cap / s; } p.sprinting = false; return; }
   // wait off the ball, then every so often step in to try and win it; if the carrier runs straight at you, stand your ground
   const at = (o.vx * (p.x - o.x) + o.vy * (p.y - o.y)) / (d || 1);
   if (p.stepUntil < S.now && ((d < sk.contain + 30 && Math.random() < sk.stepIn * dt) || (at > 120 && d < sk.contain + 60))) p.stepUntil = S.now + rnd(.35, .6);
   if (p.tackleCD > 0) return;
   const bd = d || 1;
-  if (bd < 30 && Math.random() < sk.tackle * (still ? 2.5 : danger ? 1.6 : 1) * dt) startTackle(p, (b.x - p.x) / bd, (b.y - p.y) / bd);
-  else if (bd < 48 && bd > 26 && Math.random() < sk.slide * dt) startSlide(p, (b.x - p.x) / bd, (b.y - p.y) / bd);
+  if (bd < 30 && Math.random() < sk.tackle * (still ? 2.5 : box ? 2.1 : danger ? 1.6 : 1) * dt) startTackle(p, (b.x - p.x) / bd, (b.y - p.y) / bd);
+  else if (bd < 48 && bd > 26 && Math.random() < sk.slide * (box ? .35 : 1) * dt) startSlide(p, (b.x - p.x) / bd, (b.y - p.y) / bd);
 }
 function aiCover(p) { const o = S.ball.owner, T = p.team, gx = ownGoalX(T), dx = gx - o.x, dy = CY - o.y, d = hyp(dx, dy) || 1, k = Math.min(T.sk.cover || 140, d * .4), x = o.x + dx / d * k, y = o.y + dy / d * k; moveTo(p, x, y, !T.sk.cover || hyp(x - p.x, y - p.y) > 90); }
 function aiCarrier(p, dt) {
@@ -1226,6 +1273,7 @@ function steer(p, wx, wy, press, dt) {
       if (s > bs) { bs = s; bp = pen; p.sdA = an; }
     }
     p.sdT = S.now + rnd(.09, .16) + sk.react * .15; p.sdP = bp;
+    if (Math.abs(angDiff(Math.atan2(hy, hx), p.sdA)) > 2 && hv > 90 && S.now > (p.skT || 0) && atFeet(p)) { const q = skillMan(p, Math.atan2(hy, hx)); if (q && Math.random() < SK.use[skLv(T)] * clamp((skDri(p) - 68) / 18, 0, 1)) startSkill(p, q, 'drag', Math.atan2(hy, hx), p.sdA); }
   }
   const dx = Math.cos(p.sdA), dy = Math.sin(p.sdA), q = nearestOpp(p.x, p.y, T, true);
   // (a clear run: nobody near the next eight metres of it)
@@ -1256,6 +1304,8 @@ function takeOn(p, press) {
     // against the way he's leaning, if there's room both sides
     const lean = q.vx * -uy + q.vy * ux; if (K.both && Math.abs(lean) > 25) K.side = Math.sign(-lean * T.dir);
     K.an = Math.atan2(uy, ux); K.s = K.side * T.dir; K.ph = d > TKP.fmin && Math.random() < T.sk.flair ? 1 : 2; K.t = S.now;
+    // the good ones do it with a move
+    if (S.now > (p.skT || 0) && atFeet(p) && Math.random() < SK.use[skLv(T)] * clamp((skDri(p) - 68) / 18, 0, 1)) { K.ph = 1; startSkill(p, q, Math.random() < .6 ? 'step' : 'cut', K.an, K.an + K.s * TKP.th); }
   }
   // a dip the wrong way, then hard across him, then straight on past
   if (K.ph === 1) { if (t < TKP.ft) return run(K.an - K.s * TKP.fa, RUN); K.ph = 2; K.t = S.now; }
@@ -1394,14 +1444,62 @@ function crossTarget(p) {
   if (best) return { x: best.x, y: best.y, r: best };
   return { x: fromA(T, PW - SPOT + 20), y: CY + rnd(-90, 90), r: null };
 }
+// ---------- throw-ins ----------
+// Five of them give the thrower something. Two work together: one comes short to his feet while the other shows down the line, and if it
+// isn't thrown they swap, so there's always somebody arriving. One's inside, one's behind him for the safe one, and one goes in behind.
+// Before he's ready they wait a bit further off, so there's room to come short into.
+const TW = 1.7, THR_TK = { FB: -140, WM: -60, CB: 60, ST: 150 }, THR = [
+  { k: 'a', s: [[62, 128], [205, 62]], w: [150, 235], who: { CM: 60, WM: 50, ST: 20, FB: 0, CB: -120 } },
+  { k: 'b', s: [[205, 62], [62, 128]], w: [330, 80], who: { WM: 80, ST: 40, FB: 30, CM: 0, CB: -200 } },
+  { k: 'back', s: [[-150, 95], [-175, 130]], w: [-210, 150], who: { FB: 70, CB: 60, CM: 10, WM: -40, ST: -250 } },
+  { k: 'mid', s: [[10, 285], [-40, 250]], w: [40, 340], who: { CM: 80, ST: 20, WM: -20, FB: -40, CB: -60 } },
+  { k: 'far', s: [[390, 190], [440, 130]], w: [290, 260], who: { ST: 90, WM: 40, CM: 10, FB: -80, CB: -250 } }];
+function throwBrain(T, R) {
+  const O = S.teams[1 - T.idx].players, inn = R.py < CY ? 1 : -1, ta = toA(T, R.px), Y = R.py < CY ? 0 : PH, ready = R.stage === 'ready', w = ready ? Math.floor(R.rt / TW) : -1;
+  if (!R.th) R.th = {};
+  const can = p => !!p && !p.gk && p !== R.taker && p.state === 'run' && !isCtl(p), used = new Set(Object.values(R.th).filter(can)), at = [];
+  const near = (x, y) => { let m = 1e9; for (const q of O) if (q.state !== 'fallen') m = Math.min(m, hyp(q.x - x, q.y - y)); return m; };
+  const spot = ([f, i]) => { let a = ta + f; const c = clamp(a, 70, PW - 70); i += Math.abs(a - c) * .8; return [fromA(T, c), Y + inn * Math.max(62, i)]; };
+  for (const D of THR) {
+    let [x, y] = spot(w < 0 ? D.w : D.s[w % 2]), p = R.th[D.k];
+    if (!p || !can(p)) { let bs = -1e9; p = null; for (const q of T.players) { if (!can(q) || used.has(q)) continue; const d = hyp(q.x - x, q.y - y), s = D.who[q.pos] - d; if (d < 760 && s > bs) { bs = s; p = q; } } R.th[D.k] = p; if (!p) continue; used.add(p); }
+    // a few steps either way to get off his man, without two of them ending up together
+    let bs = -1e9, bx = x, by = y; const J0 = p.job && p.job.kind === 'throw' ? p.job : null;
+    for (const [ox, oy] of [[0, 0], [45, 0], [-45, 0], [0, 40], [0, -30], [35, 35], [-35, 35]]) { const qx = clamp(x + ox, 24, PW - 24), qy = clamp(y + oy, 56, PH - 56); let s = Math.min(near(qx, qy), 120) - hyp(ox, oy) * .5 - (J0 ? hyp(qx - J0.x, qy - J0.y) * .12 : 0); for (const g of at) s -= Math.max(0, 95 - hyp(g[0] - qx, g[1] - qy)); if (s > bs) { bs = s; bx = qx; by = qy; } }
+    at.push([bx, by]); p.off = null; p.job = { kind: 'throw', x: bx, y: by, at: S.now, feint: 0, c: R.taker, hurry: ready && D.k !== 'back' };
+  }
+  T.jobs = 1; for (const p of T.players) if (p.job && !used.has(p)) p.job = null;
+}
+// flat and quick to somebody close, a loop for the long ones; aimed to land a step in front of him
+const throwT = d => clamp(.27 + d / 640, .38, 1.15);
+function throwTo(p, r) {
+  const b = S.ball; let t = .5, x = r.x, y = r.y;
+  for (let i = 0; i < 2; i++) { t = throwT(hyp(x - b.x, y - b.y)); x = r.x + r.vx * t * .8; y = r.y + r.vy * t * .8; }
+  const d = hyp(x - b.x, y - b.y) || 1, k = Math.min(26, d * .2) / d; x -= (x - b.x) * k; y -= (y - b.y) * k; if (y < 14 || y > PH - 14) y = clamp(y, 14, PH - 14);
+  loftTo(p, x, y, null, throwT(d)); receiverAuto(r, x, y, throwT(d)); S.ball.thr = true;
+}
+// who to throw it to, and how free he'll be when it gets there
+function throwPick(tk) {
+  const T = tk.team, b = S.ball, ta = toA(T, tk.x); let best = null;
+  for (const r of T.players) {
+    if (r === tk || r.gk || r.state !== 'run') continue; const d0 = hyp(r.x - b.x, r.y - b.y); if (d0 < 60 || d0 > 600) continue;
+    const t = throwT(d0), x = r.x + r.vx * t * .8, y = r.y + r.vy * t * .8; if (y < 24 || y > PH - 24) continue;
+    let od = 1e9; for (const q of S.teams[1 - T.idx].players) if (q.state !== 'fallen') od = Math.min(od, hyp(q.x + q.vx * t * .6 - x, q.y + q.vy * t * .6 - y));
+    const a = toA(T, x), s = Math.min(od, 130) - Math.max(0, d0 - 230) * .13 + (a - ta) * (ta < PW * .3 ? .02 : .06) + (r.job && r.job.kind === 'throw' ? 12 : 0) - (a < 520 && Math.abs(y - CY) < 420 ? 45 : 0);
+    if (!best || s > best.s) best = { r, od, s };
+  }
+  return best;
+}
 function aiRestartKick(tk, R) {
   const T = tk.team;
+  // a throw: he waits for somebody to get free, but not for ever
+  if (R.kind === 'throw') { const o = throwPick(tk); if (o) { throwTo(tk, o.r); if (S.human === T.idx) setCtl(T, o.r); } else loftTo(tk, fromA(T, clamp(toA(T, tk.x) + 380, 100, PW - 100)), tk.y < CY ? 130 : PH - 130, null, 1.05); return; }
   if (R.kind === 'goalkick') { tk.holding = false; keeperDistribute(tk); return; }
   if (R.kind === 'corner') { const c = crossTarget(tk); loftTo(tk, c.x, c.y, c.r); return; }
   // a free kick within reach of the goal goes into the box
   if (R.kind === 'free' && toA(T, tk.x) > PW - 1000) { const c = crossTarget(tk); if (c.r) { loftTo(tk, c.x, c.y, c.r); return; } }
-  const bp = bestPass(tk, R.kind === 'throw' ? 620 : 1150);
-  if (bp) { if (R.kind === 'throw' || bp.blocked) loftTo(tk, bp.lead.x, bp.lead.y, bp.r); else passTo(tk, bp.r); }
+  const bp = bestPass(tk, 1150);
+  if (bp) { if (bp.blocked) loftTo(tk, bp.lead.x, bp.lead.y, bp.r); else passTo(tk, bp.r); }
   else loftTo(tk, fromA(T, clamp(toA(T, tk.x) + 420, 200, PW - 300)), clamp(tk.y, 200, PH - 200), null);
 }
 // ---------- the keeper ----------
@@ -1497,7 +1595,7 @@ function gkMeet(k) {
 }
 function gkLoose(k, K, dt) {
   const T = k.team, b = S.ball, sk = k.sk || T.sk;
-  if (b.owner || b.inNet || b.intended && b.intended.team === T && S.now < b.intendedUntil) { K.go = null; return false; }
+  if (b.owner || b.inNet || barred(k) || b.intended && b.intended.team === T && S.now < b.intendedUntil) { K.go = null; return false; }
   if (S.now >= (K.goT || 0)) {
     K.goT = S.now + .05; const m = gkMeet(k), a = m ? toA(T, m.x) : 0, off = m ? Math.abs(m.y - CY) : 0, was = K.go; K.go = null;
     if (m && a > -10) {
@@ -1818,8 +1916,11 @@ function kick(p, vx, vy, vz, target) {
   b.last = p; b.lastTeam = p.team.idx; b.intended = target || null; S.lastKick = { x: b.x, y: b.y, z: b.z, sp: hyp(vx, vy), t: S.now, gk: p.gk };
   p.kickCD = .28; p.charge = null; p.chargeT = 0; p.buffer = null;
   p.kT = 0; p.kDir = hyp(vx, vy) > 1 ? Math.atan2(vy, vx) : p.face; p.kPow = clamp(hyp(vx, vy) / 900, .2, 1); p.kLoft = vz > 190; p.kKind = thr ? 'throw' : 'kick';
-  if (S.phase === 'restart') { S.phase = 'play'; S.restart = null; b.fromSet = S.now; }
+  const set = S.phase === 'restart' || S.phase === 'kickoff'; b.no = set ? p : null; b.noT = S.now; b.thr = thr;
+  if (set) { S.phase = 'play'; S.restart = null; S.ko = null; b.fromSet = S.now; if (isCtl(p) && !target) setCtl(p.team, nearestTo(p.team, b.x + vx * .6, b.y + vy * .6, true, p)); }
 }
+// whoever took a set piece can't touch it again till somebody else has
+const barred = p => { const b = S.ball; return b.no === p && b.last === p && S.now - b.noT < 6; };
 const loftTime = d => clamp(.55 + d / 900, .6, 2.1);
 function receiverAuto(r, tx, ty, t) { const b = S.ball; b.intended = r; b.intendedUntil = S.now + t + .6; b.arriveAt = S.now + t; r.autoT = { x: tx, y: ty }; r.autoUntil = S.now + t + .5; }
 
@@ -2049,6 +2150,9 @@ const burstOf = T => (T.burst || 0) * Math.exp(-Math.max(0, S.now - (T.burstAt |
     }
     else {
       if (moving) { p.dvx = iv.x * max; p.dvy = iv.y * max; p.sprinting = spr; p.spK = p.burst; p.autoUntil = 0; }
+      if (!has && lockOn(T, p, iv, moving, max, spr, dt)) {}
+      else if (moving) {}
+      else if (has && !b.skl) shield(p, dt);
       else if (p.autoUntil > S.now && p.autoT) moveTo(p, p.autoT.x, p.autoT.y, true);
       // a loose ball about to roll right past you: your player moves towards it a bit (unless you're steering away from it)
       if (!has && !b.owner && !b.inNet && p.kickCD <= 0 && !(b.last === p && S.lastKick && S.now - S.lastKick.t < .6)) {
@@ -2062,6 +2166,7 @@ const burstOf = T => (T.burst || 0) * Math.exp(-Math.max(0, S.now - (T.burstAt |
       }
     }
   }
+  if (has && p.state === 'run') { const K = b.skl; skillInput(T, p, iv, moving); if (K && K.k === 'go') { if (moving) b.skl = null; else { const v = lerp(RUN, SPRINT, Math.max(p.burst, .6)) * p.spd * .92; p.dvx = Math.cos(K.to) * v; p.dvy = Math.sin(K.to) * v; p.sprinting = true; } } }
   // who a pass would go to right now (shown with a ring under them)
   T.passPick = has ? smartPass(p, ax, ay).r : null;
   if (moveOnly) return;
@@ -2109,34 +2214,179 @@ const burstOf = T => (T.burst || 0) * Math.exp(-Math.max(0, S.now - (T.burstAt |
   if (near && hit('thru')) p.buffer = { a: 'thru', t: S.now, dir: aim };
 }
 // switching, without the ball: push a new direction and you get the nearest player who'd be running at the ball that way (push left and
-// it's the one just to the right of the ball). There's no key for it, and the game never does it for you: while you hold a direction the
-// player stays yours. A push has to last a few frames, so rolling from one key to the next doesn't count as two.
-const SW_HOLD = .045, SW_CONE = .64, SW_NEAR = 110, SW_GUARD = 450;
+// it's the one just to the right of the ball). There's no key for it. A push has to last a few frames, so rolling from one key to the next doesn't count as two.
+const SW_HOLD = .03, SW_CONE = .5, SW_NEAR = 85, SW_GUARD = 450;
+// It also looks again by itself, for the direction you're already holding, when the play changes: they pass it, somebody new gets it, or
+// your man's been beaten. Only for somebody clearly better placed, and never when you're in a challenge
 function aimSwitch(T, p) {
   const b = S.ball, own = b.owner, iv = inputVec(), k = TCH.dir ? 'T' + TCH.n : iv.x || iv.y ? Math.sign(iv.x) + ',' + Math.sign(iv.y) : '';
   if (k !== T.swK) { T.swK = k; T.swT = k ? S.now : 0; }
-  if (!T.swT || S.now - T.swT < SW_HOLD) return p;
-  T.swT = 0;
+  const push = !!T.swT && S.now - T.swT >= SW_HOLD; if (push) T.swT = 0;
   const R = S.restart, ours = S.phase === 'restart' ? R && R.team === T.idx : own ? own.team === T : b.intended && b.intended.team === T && S.now < b.intendedUntil;
+  const sit = ours ? null : own || S.lastKick; if (sit !== T.swS) { T.swS = sit; T.swE = sit ? S.now + .09 : 0; }
   if (ours) return p;
-  const n = aimPick(T, p, iv); setCtl(T, n); return n;
+  if (own && !T.swE && S.now - (T.swAt || 0) > .7 && toA(T, p.x) > toA(T, own.x) + 45 && hyp(p.x - own.x, p.y - own.y) > 100) T.swE = S.now + .01;   // (he's gone past your man)
+  const auto = !push && S.phase === 'play' && !!T.swE && S.now >= T.swE; if (auto) T.swE = 0;
+  if (!push && (!auto || S.now - (T.swAt || 0) < .35)) return p;
+  const n = aimPick(T, p, iv, auto); if (n !== p) { T.swAt = S.now; T.swN = (T.swN || 0) + 1; } setCtl(T, n); return n;
 }
-function aimPick(T, p, iv) {
-  const b = S.ball, o = b.owner || b, bx = b.x + o.vx * .2, by = b.y + o.vy * .2;
-  const at = q => { const dx = bx - q.x, dy = by - q.y, d = hyp(dx, dy) || 1; return { d, c: (dx * iv.x + dy * iv.y) / d }; }, me = at(p), up = p.state !== 'fallen';
-  if (up && Math.min(me.d, hyp(b.x - p.x, b.y - p.y)) < SW_NEAR) return p;   // (right on the ball: you don't lose him in the middle of a challenge)
+function aimPick(T, p, iv, auto) {
+  const b = S.ball, r = !b.owner && b.intended && b.intended.team !== T && S.now < b.intendedUntil ? b.intended : null, o = b.owner || r || b;
+  // where he should be running to: the man on the ball, the man it's on its way to, or where a loose ball's rolling
+  let bx = b.x + o.vx * .2, by = b.y + o.vy * .2; if (r) { bx = r.x + r.vx * .3; by = r.y + r.vy * .3; } else if (!b.owner && PRED.length) { const s = PRED[Math.min(4, PRED.length - 1)]; bx = s.x; by = s.y; }
+  const still = !(iv.x || iv.y), at = q => { const dx = bx - q.x, dy = by - q.y, d = hyp(dx, dy) || 1; return { d, c: still ? 1 : (dx * iv.x + dy * iv.y) / d }; }, me = at(p), up = p.state !== 'fallen', ba = toA(T, bx);
+  if (up && Math.min(me.d, hyp(b.x - p.x, b.y - p.y)) < (auto ? 120 : SW_NEAR)) return p;   // (right on the ball: you don't lose him in the middle of a challenge)
   let best = null, bs = 1e9, bd = 0;
   for (const q of T.players) {
     if (q.gk || q.state === 'fallen') continue;
-    const a = at(q); if (a.c < SW_CONE) continue;
-    const s = a.d * (1.8 - .8 * a.c) * (q === p ? .8 : 1) - (q === p ? 30 : 0);   // (yours stays yours unless somebody is clearly nearer)
+    const a = at(q); if (a.c < (auto ? .25 : SW_CONE)) continue;
+    // (somebody the wrong side of the ball isn't much use, and a centre back is only dragged out if he's close to it)
+    const s = a.d * (1.8 - .8 * a.c) * (q === p ? (auto ? .7 : .88) : 1) - (q === p ? 18 : 0) + (toA(T, q.x) > ba + 30 ? 70 : 0) + (q.pos === 'CB' && a.d > 110 && !inDanger(T, bx, by) ? (auto ? 260 : 130) : 0);
     if (s < bs) { bs = s; best = q; bd = a.d; }
   }
   if (!best || best === p) return p;
+  if (auto && still && !(me.d > 230 && bd < me.d * .55)) return p;
   // between the ball and your goal, dropping back or moving across: he stays yours unless the other one is much nearer the ball
-  if (up && me.c < SW_CONE && me.d < SW_GUARD && toA(T, p.x) < toA(T, bx) - 20 && bd > me.d * .6) return p;
+  if (up && me.c < SW_CONE && me.d < SW_GUARD && toA(T, p.x) < ba - 20 && bd > me.d * .7) return p;
   return best;
 }
+// ---------- skills ----------
+// No button for them. Running at a defender, a sharp change of direction does it with a move: a slight one is a stepover, a hard one to the side
+// goes out and back in off the same foot, right round is a drag-back. Standing still, a tap of sprint is stepovers, and he goes when you push.
+// The move itself is only for show (skillLayer, skillLeg); what it's worth is that the defender may go the wrong way for a moment (fool). How likely
+// depends on how close he is, how good the two of them are, the level, and how many he's just seen. If he doesn't fall for it he steps in.
+// near, far: how close he has to be   gap: the shortest time between two   settle: how long the new direction has to be held (between two keys)
+// hold: how long he carries on the old way (selling it) before he goes   over: how long one stepover takes   use: how often the computer's best dribbler tries one
+const SK = { near: 40, far: 112, gap: 2, settle: .045, hold: { step: .13, cut: .1, drag: 0 }, dur: { step: .3, cut: .34, drag: .4 }, over: .25,
+  fool: { easy: .95, normal: .78, hard: .55, team: .68 }, wrong: { easy: .55, normal: .46, hard: .38, team: .42 }, use: { easy: .1, normal: .5, hard: .95, team: .5 } };
+const skLv = T => S.demo || S.human === T.idx ? 'team' : S.diff, skDri = p => (p.st && p.st.dri) || 60;
+// the defender it's for: the nearest one in the way he's running
+function skillMan(p, an) {
+  let r = null, m = SK.far; const c = Math.cos(an), n = Math.sin(an);
+  for (const q of S.teams[1 - p.team.idx].players) { if (q.gk || q.state !== 'run' && q.state !== 'tackle') continue; const dx = q.x - p.x, dy = q.y - p.y, d = hyp(dx, dy) || 1; if (d < m && (dx * c + dy * n) / d > .35) { m = d; r = q; } }
+  return r;
+}
+// from, to: the way he was going and the way he's off to
+function startSkill(p, q, k, from, to) {
+  const s = Math.sign(angDiff(from, to)) || 1, d = skDri(p), n = k !== 'rush' ? 1 : d > 82 ? 3 : 2;
+  S.ball.skl = { p, q, k, from, to, s, t: 0, n, foot: s > 0 ? 'L' : 'R', hold: isCtl(p) ? SK.hold[k] || 0 : 0, T: k === 'rush' ? n * SK.over : SK.dur[k], big: clamp((d - 55) / 30, .35, 1) };
+  { const D = S.ball.drib; if (D && D.o === p && n && (k === 'step' || k === 'rush')) D.C = null; }   // (that foot's got something else to do)
+  p.skT = S.now + SK.gap; S.stats.skills = (S.stats.skills || 0) + 1; if (k !== 'rush') fool(p, q, k, from, s);
+}
+// does he fall for it?
+function fool(p, q, k, from, s, near) {
+  const T = p.team, L = T.skL = (T.skL || []).filter(t => S.now - t < 9), lv = skLv(q.team), me = isCtl(q); L.push(S.now); if (!q || q.gk) return false;
+  const d = hyp(q.x - p.x, q.y - p.y), at = d < SK.near && !near ? .45 : d < 90 ? 1 : .6, ok = Math.random() < SK.fool[lv] * at * (1 + (skDri(p) - 75) * .008) * (1 - ((q.st && q.st.tac || 65) - 65) * .004) * [1, 1, .65, .4, .25][Math.min(4, L.length)];
+  if (!ok) { if (!me) q.stepUntil = Math.max(q.stepUntil || 0, S.now + .4); return false; }
+  const D = SK.wrong[lv]; q.bt = { t: S.now + .05, end: S.now + .05 + D, an: k === 'drag' ? from : from - s * 1.45 }; if (q.state === 'tackle') q.tackleHit = true;
+  if (!me) { q.tackleCD = Math.max(q.tackleCD, D); q.kickCD = Math.max(q.kickCD, D * .8); q.stepUntil = 0; }
+  S.skW = { p, q, t: S.now, k, an: from }; return true;
+}
+// your side of it: what you've just done with the direction
+function skillInput(T, p, iv, moving) {
+  const b = S.ball, K = b.skl, a = moving ? Math.atan2(iv.y, iv.x) : null, v = hyp(p.dvx, p.dvy);
+  if (K && K.p === p) {
+    if (K.k === 'rush' && a != null && K.t > .16) { const g = K.q ? Math.atan2(K.q.y - p.y, K.q.x - p.x) : p.face; if (K.q) fool(p, K.q, 'step', g, Math.sign(angDiff(g, a)) || 1, true); b.skl = null; }
+    else if (a == null || Math.abs(angDiff(K.to, a)) > .6) K.hold = 0;   // (you've changed your mind)
+    p.inA = a; p.inL = S.now; p.pdA = null; return;
+  }
+  if (!atFeet(p) || p.charge || p.buffer || p.tap || p.wind || p.stagger > 0) { p.inA = a; p.inL = S.now; p.pdA = null; return; }
+  if (a == null) {
+    p.pdA = null; if (S.now - (p.inL || 0) > .12) p.inA = null;
+    if (T.burstAt === S.now && S.now > (p.skT || 0) && hyp(p.vx, p.vy) < 60 && hyp(b.x - p.x, b.y - p.y) < 22) { const q = nearestOpp(p.x, p.y, T, true), qn = q && hyp(q.x - p.x, q.y - p.y) < 150 ? q : null, g = qn ? Math.atan2(qn.y - p.y, qn.x - p.x) : p.face; startSkill(p, qn, 'rush', g, g + .7); }
+    return;
+  }
+  p.inL = S.now; if (p.inA == null || Math.abs(angDiff(p.inA, a)) < .5) { p.inA = a; p.pdA = null; return; }
+  if (p.pdA == null) p.pd0 = S.now; if (p.pdA == null || Math.abs(angDiff(p.pdA, a)) > .35) { p.pdA = a; p.pdT = S.now; }
+  const q = S.now > (p.skT || 0) && hyp(p.vx, p.vy) > 70 && S.now - p.pd0 < .15 ? skillMan(p, p.inA) : null;
+  if (!q) { p.inA = a; p.pdA = null; return; }
+  if (S.now - p.pdT < SK.settle) { p.dvx = Math.cos(p.inA) * v; p.dvy = Math.sin(p.inA) * v; return; }
+  const c = Math.abs(angDiff(p.inA, a)); startSkill(p, q, c < 1.1 ? 'step' : c < 2 ? 'cut' : 'drag', p.inA, a); p.inA = a; p.pdA = null;
+}
+function skillTick(dt) {
+  const b = S.ball, W = S.skW, K = b.skl;
+  // past him: the crowd liked that
+  if (W) { const p = W.p, q = W.q, d = hyp(q.x - p.x, q.y - p.y), by = (p.x - q.x) * Math.cos(W.an) + (p.y - q.y) * Math.sin(W.an); if (S.now - W.t > 1.5 || b.owner !== p) S.skW = null; else if (S.now - W.t > .2 && (W.k === 'drag' ? d > 80 : by > 10) && hyp(p.vx, p.vy) > 90) { S.skW = null; S.stats.beat = (S.stats.beat || 0) + 1; crowdEvent('clap', p.team.idx, 0, 1.6); crowdSay('ole', p.team.idx, W.k === 'drag' ? .8 : 1); } }
+  if (!K) return; const p = K.p; if (b.owner !== p || p.state !== 'run' || p.wind || p.stagger > 0 || S.phase !== 'play') { b.skl = null; return; }
+  K.t += dt; const v = hyp(p.dvx, p.dvy);
+  if (K.k === 'rush') { p.dvx = p.dvy = 0; p.faceTo = K.q ? Math.atan2(K.q.y - p.y, K.q.x - p.x) : K.from; if (K.q && hyp(K.q.x - b.x, K.q.y - b.y) < 32) K.t = Math.max(K.t, K.T); }
+  else if (K.t < K.hold) { const a = K.from - K.s * (K.k === 'cut' ? .28 : .12); p.dvx = Math.cos(a) * v; p.dvy = Math.sin(a) * v; }
+  if (K.t < K.T) return;
+  // stepovers done and nothing pushed: off past him by himself, on the side with more room
+  if (K.k === 'rush' && K.q && isCtl(p)) {
+    const g = Math.atan2(K.q.y - p.y, K.q.x - p.x), room = s => { const x = p.x + Math.cos(g + s * .75) * 120, y = p.y + Math.sin(g + s * .75) * 120; let m = 200; for (const q of S.teams[1 - p.team.idx].players) if (q !== K.q) m = Math.min(m, hyp(q.x - x, q.y - y)); return m - (y < 40 || y > PH - 40 || x < 30 || x > PW - 30 ? 400 : 0) + Math.cos(g + s * .75) * p.team.dir * 20; };
+    const s = room(1) > room(-1) ? 1 : -1; fool(p, K.q, 'step', g, s, true); b.skl = { p, q: K.q, k: 'go', from: g, to: g + s * .75, s, t: 0, n: 0, foot: null, hold: 0, T: .4, big: K.big }; return;
+  }
+  b.skl = null;
+}
+// ---------- shielding ----------
+// Standing still with the ball and an opponent close by: he steps round it to keep his body in between. Only so quickly, so it can be got round
+const SHD = { r: 95, turn: 2.6, at: 13.5 };
+function shield(p, dt) {
+  const b = S.ball; if (p.charge || p.buffer || p.tap || p.wind || S.phase !== 'play' || hyp(p.vx, p.vy) > 80 || hyp(b.vx, b.vy) > 40 || hyp(b.x - p.x, b.y - p.y) > 24) { p.shA = null; return; }
+  const q = nearestOpp(p.x, p.y, p.team, true); if (!q || hyp(q.x - p.x, q.y - p.y) > SHD.r) { p.shA = null; return; }
+  if (p.shA == null) p.shA = Math.atan2(p.y - b.y, p.x - b.x);
+  const g = angDiff(p.shA, Math.atan2(q.y - b.y, q.x - b.x)); if (Math.abs(g) > .25) p.shA += clamp(g, -SHD.turn * dt, SHD.turn * dt);
+  const x = b.x + Math.cos(p.shA) * SHD.at - p.x, y = b.y + Math.sin(p.shA) * SHD.at - p.y; p.dvx = clamp(x * 9, -60, 60); p.dvy = clamp(y * 9, -60, 60); p.faceTo = Math.atan2(b.y - p.y, b.x - p.x); p.shT = S.now;
+}
+// ---------- locking on ----------
+// Close to the man on the ball, your player squares up to him and helps you stay between him and your goal: about a third of
+// his running is his own. He follows a moment late, and at a jog, so a good dribble or a burst still gets past. Pull away and he lets go
+const LK = { in: 110, out: 150, off: 30, lag: .24, w: .34, idle: .55, spr: .2 };
+function lockOn(T, p, iv, moving, max, spr, dt) {
+  const b = S.ball, o = b.owner; if (S.phase !== 'play' || !o || o.team === T || o.gk || o.holding || p.state !== 'run' || p.bt) { p.lk = null; return false; }
+  const dx = o.x - p.x, dy = o.y - p.y, d = hyp(dx, dy) || 1; if (d > (p.lk === o ? LK.out : LK.in) || toA(T, p.x) > toA(T, o.x) + 22) { p.lk = null; return false; }
+  if (p.lk !== o) { p.lk = o; p.lvx = o.vx * .3; p.lvy = o.vy * .3; }
+  const k = 1 - Math.exp(-dt / LK.lag); p.lvx += (o.vx - p.lvx) * k; p.lvy += (o.vy - p.lvy) * k;
+  const gx = ownGoalX(T) - b.x, gy = CY - b.y, gl = hyp(gx, gy) || 1, to = moving ? (iv.x * dx + iv.y * dy) / d : 0, off = to > .5 ? 8 : LK.off;   // (pushing at him: he steps in)
+  let wx = p.lvx + (b.x + gx / gl * off - p.x) * 5, wy = p.lvy + (b.y + gy / gl * off - p.y) * 5; const wl = hyp(wx, wy) || 1, cap = Math.max(RUN * 1.08 * p.spd, spr ? max * .95 : 0);
+  if (moving && Math.max(to, (iv.x * wx + iv.y * wy) / wl) < -.3) { p.lk = null; return false; }
+  if (wl > cap) { wx *= cap / wl; wy *= cap / wl; }
+  const w = moving ? (spr ? LK.spr : LK.w) : LK.idle; p.dvx += (wx - p.dvx) * w; p.dvy += (wy - p.dvy) * w;
+  if (hyp(p.dvx, p.dvy) < SPRINT * .85) p.faceTo = Math.atan2(b.y - p.y, b.x - p.x);
+  T.lock = o; T.lockT = S.now; return true;
+}
+// ---------- defending the box ----------
+// With the ball in or by the box nobody holds off. One goes to the man, one's behind him, and two stand in the way of a shot at either
+// post. When it's struck, whoever's close enough gets a leg in the way or throws himself across it (S.stats.blocks)
+const inDanger = (T, x, y) => toA(T, x) < BOX_D + 130 && Math.abs(y - CY) < BOX_W / 2 + 40;
+const BLOCK = { easy: .35, normal: .5, hard: .65, team: .6 };
+function setGuards(T, own, ctl) {
+  T.guards = null; if (!inDanger(T, own.x, own.y)) return; const gx = ownGoalX(T), G = T.guards = [], dg = hyp(gx - own.x, CY - own.y);
+  for (const s of [1, -1]) {
+    const py = CY + s * (GW / 2 - 30), dx = gx - own.x, dy = py - own.y, l = hyp(dx, dy) || 1, k = clamp(dg * .4, 38, 105), x = own.x + dx / l * k, y = own.y + dy / l * k; let bq = null, bd = 250;
+    for (const q of T.players) { if (q.gk || q === ctl || q === T.presser || q === T.cover || q.state !== 'run' || q.role === 'F' || G.some(g => g.p === q)) continue; const d = hyp(q.x - x, q.y - y); if (d < bd) { bd = d; bq = q; } }
+    if (bq) G.push({ p: bq, x, y });
+  }
+}
+function blockTick() {
+  const K = S.lastKick, b = S.ball; if (!K || K === S.bkK) return; S.bkK = K; if (!K.kind || K.kind === 'pen' || S.pk || b.owner || !b.last || S.now - K.t > .1) return;
+  const T = S.teams[1 - b.last.team.idx], v = hyp(b.vx, b.vy) || 1, ux = b.vx / v, uy = b.vy / v; if (!inDanger(T, b.x, b.y) && toA(T, b.x) > 760) return;
+  if (ux * T.dir > -.15) return; const pr = BLOCK[S.human === T.idx || S.demo ? 'team' : S.diff] ?? .5; let n = 0;
+  const near = T.players.filter(q => !q.gk && q.state === 'run' && !isCtl(q)).map(q => { const al = (q.x - b.x) * ux + (q.y - b.y) * uy, pe = (q.x - b.x) * -uy + (q.y - b.y) * ux; return { q, al, pe }; }).filter(c => c.al > 12 && c.al < 430 && Math.abs(c.pe) < 95).sort((a, c) => a.al - c.al);
+  for (const { q, al, pe } of near) {
+    if (n > 1) break; const t = al / v, far = al > 170, go = Math.max(0, t - (far ? .13 : 0)), need = Math.abs(pe); if (need > 20 + go * 330 || Math.random() > pr * (toA(T, q.x) < BOX_D ? 1.15 : .8)) continue;
+    n++; const x = q.x + uy * pe, y = q.y - ux * pe, a = need > 2 ? Math.atan2(y - q.y, x - q.x) : Math.atan2(-uy, -ux), big = need > 24; q.charge = null; q.buffer = null;
+    const sp = clamp((need - 8) / Math.max(.07, go), 0, big ? 330 : 190); q.blk = q.blT = S.now; q.blS = Math.sign(angDiff(Math.atan2(-uy, -ux), a)) || 1; q.job = null;
+    if (big) { setSt(q, 'slide', .5); q.face = a; q.vx = Math.cos(a) * sp; q.vy = Math.sin(a) * sp; spawnGrass(q.x, q.y); } else { setSt(q, 'tackle', .36); q.face = Math.atan2(-uy, -ux); q.vx = q.vx * .3 + Math.cos(a) * sp; q.vy = q.vy * .3 + Math.sin(a) * sp; }
+    q.tackleHit = true; q.tackleCD = .8;
+  }
+}
+const blocking = p => p.blk != null && S.now - p.blk < .5 && (p.state === 'tackle' || p.state === 'slide');
+// it hits him and comes off: mostly back out or wide, with a good deal of the pace gone
+function blockIt(p) {
+  const b = S.ball, T = p.team, v = hyp(b.vx, b.vy), a = (T.dir > 0 ? 0 : Math.PI) + rnd(-1.45, 1.45), k = v * rnd(.2, .42); calm(b);
+  b.vx = Math.cos(a) * k; b.vy = Math.sin(a) * k; b.vz = rnd(20, 170); b.last = p; b.lastTeam = T.idx; b.intended = null; b.no = null; p.kickCD = .35; p.blk = null; S.stats.blocks = (S.stats.blocks || 0) + 1; sfx('thud', 1); if (!S.demo) sfx('ooh', .6);
+}
+// ---------- your back line ----------
+// your centre backs keep the middle shut: if one's been pulled out (or he's the one you've got), the other slides across, the full back
+// on that side tucks in and a midfielder drops into the hole until he's back
+function backLine(T) {
+  T.hole = null; if (S.human !== T.idx || T.hasBall || T.att) return; const own = S.ball.owner; let w = 95;
+  for (const p of T.players) { if (p.pos !== 'CB') continue; const h = lineSlot(T, p), out = hyp((toA(T, p.x) - h.a) * (toA(T, p.x) > h.a ? 1 : .4), (p.y - h.y) * .8) - (p === T.ctl || p === T.lastPresser ? 0 : 25); if (out > w) { w = out; T.hole = { p, a: h.a, y: h.y }; } }
+  const H = T.hole; if (!H) return; let bd = 520; for (const p of T.players) { if (p.pos !== 'CM' || p === T.ctl || p === T.lastPresser || p.state !== 'run') continue; const d = hyp(toA(T, p.x) - H.a, p.y - H.y) - (T.holeCM === p ? 80 : 0); if (d < bd) { bd = d; H.cm = p; } } T.holeCM = H.cm;
+}
+const lineSlot = (T, p) => { const b = S.ball, ba = toA(T, b.x); return { a: clamp(ba - PW * .27, Math.max(PW * .055, Math.min(PW * .15, ba - 120)), PW * .42) + (p.base.x - T.span.lo) / T.span.len * PW * .3, y: CY + (p.base.y - .5) * PH * .58 + (b.y - CY) * .24 }; };
 // who a pass in this direction goes to: the team-mate closest to where you aim, preferring nearer and unmarked ones.
 // If nobody is roughly that way it looks wider, rather than passing to no one (unless o.strict).
 function pickTarget(p, ax, ay, o) {
@@ -2224,13 +2474,13 @@ function humanPass(p, ax, ay) {
   S.lastPass = G.k;
   if (G.k === 'thru') { playThrough(p, r, G.q); return; }
   if (G.k === 'cross' || G.k === 'loft') { loftTo(p, r.x, r.y, r); setCtl(p.team, r); return; }
-  if (r) { if (thr) loftTo(p, r.x, r.y, r); else passTo(p, r); if (!r.gk) setCtl(p.team, r); }
+  if (r) { if (thr) throwTo(p, r); else passTo(p, r); if (!r.gk) setCtl(p.team, r); }
   else { const v = rollKick(300, 200); kick(p, ax * v, ay * v, 0, null); sfx('pass'); }
 }
 function humanThrough(p, ax, ay) {
   const iv = inputVec(); p.team.passKeys = { x: iv.x, y: iv.y };
   const T = p.team, r = pickTarget(p, ax, ay, { cone: .35, fwd: true, max: 1300 });
-  if (!r) { humanPass(p, ax, ay); return; }
+  if (!r || p.holding && !p.gk) { humanPass(p, ax, ay); return; }
   // into the space in front of the runner, towards goal, timed so they arrive together with the ball
   const gx = oppGoalX(T), gl = hyp(gx - r.x, CY - r.y) || 1;
   playThrough(p, r, throughSpot(r, ax * .5 + (gx - r.x) / gl * .5, ay * .5 + (CY - r.y) / gl * .5));
@@ -2258,15 +2508,15 @@ function humanShoot(p, iv, ax, ay, pow) {
   takeShot(p, Math.sign(gy - CY) || 1, pow, .06, { aimed: !!(iv.x || iv.y), gy });
 }
 function humanChip(p, ax, ay, pow) {
-  const T = p.team, b = S.ball, iv = inputVec(); T.passKeys = { x: iv.x, y: iv.y };
+  const T = p.team, b = S.ball, iv = inputVec(), thr = p.holding && !p.gk; T.passKeys = { x: iv.x, y: iv.y };
   // from out wide in the final third it's a cross into the box
-  if (toA(T, p.x) > PW - 720 && Math.abs(p.y - CY) > BOX_W / 2 - 140) {
+  if (!thr && toA(T, p.x) > PW - 720 && Math.abs(p.y - CY) > BOX_W / 2 - 140) {
     const r = pickTarget(p, ax, ay, { cone: -.3, max: 900, strict: true }), c = r && toA(T, r.x) > PW - BOX_D - 60 ? { x: r.x, y: r.y, r } : crossTarget(p);
     loftTo(p, c.x, c.y, c.r); if (c.r) setCtl(T, c.r); return;
   }
-  const r = pickTarget(p, ax, ay, { cone: .65, max: 1500, strict: true });
+  const r = pickTarget(p, ax, ay, { cone: .65, max: thr ? 750 : 1500, strict: true });
   if (r) { loftTo(p, r.x, r.y, r); setCtl(T, r); return; }
-  const d = 260 + 900 * pow; loftTo(p, b.x + ax * d, b.y + ay * d, null);
+  const d = thr ? 620 : 260 + 900 * pow; loftTo(p, b.x + ax * d, b.y + ay * d, null);
 }
 function doAction(p, bf) {
   const ax = Math.cos(bf.dir), ay = Math.sin(bf.dir);
@@ -2302,6 +2552,9 @@ function physicsPlayers(dt) {
     else if (p.state === 'fallen' || p.state === 'getup') { dvx = dvy = 0; acc = 700; }
     else if (p.state === 'hurt') { dvx = dvy = 0; acc = p.fl && p.fl.t < .4 ? 160 : 480; }   // (still travelling as he goes down, then the grass stops him)
     else if (p.state === 'tackle') acc = 500;
+    if (S.ball.owner === p && isCtl(p) && acc > 0 && hyp(p.vx, p.vy) > 60) { const v = hyp(dvx, dvy); if (v < 30 || (dvx * p.vx + dvy * p.vy) / (v * hyp(p.vx, p.vy)) < -.6) acc = Math.max(acc, ACC * 1.1); }   // (you've let go, or want to go right back: he digs in)
+    { const w = dribStep(p); if (w) { dvx = w[0]; dvy = w[1]; if (S.ball.drib.need) acc = ACC * 1.3; } }
+    if (p.bt) { const B = p.bt; if (S.now > B.end + .35 || p.state !== 'run') p.bt = null; else if (S.now > B.end) { if (!isCtl(p)) { const v = hyp(dvx, dvy), m = RUN * .95 * p.spd; if (v > m) { dvx *= m / v; dvy *= m / v; } } } else if (S.now > B.t) { if (isCtl(p)) acc *= .55; else { const v = RUN * .62 * p.spd; dvx = Math.cos(B.an) * v; dvy = Math.sin(B.an) * v; } } }   // (sold a dummy: he goes the wrong way. Yours is only slower to turn. Then a moment before he's going again)
     if (p.stagger > 0) { dvx *= .45; dvy *= .45; }
     if (acc > 0) { let ax = dvx - p.vx, ay = dvy - p.vy; const al = hyp(ax, ay), m = acc * dt; if (al > m) { ax *= m / al; ay *= m / al; } p.vx += ax; p.vy += ay; }
     p.x = clamp(p.x + p.vx * dt, -55, PW + 55); p.y = clamp(p.y + p.vy * dt, -45, PH + 45);
@@ -2351,54 +2604,117 @@ function stateContacts(p) {
       const a = p.face + rnd(-.35, .35), v = rnd(260, 360);
       b.owner = null; b.vx = Math.cos(a) * v; b.vy = Math.sin(a) * v; b.vz = rnd(20, 90); calm(b); b.last = p; b.lastTeam = p.team.idx; b.intended = null; p.kickCD = .3; sfx('tackle');
     }
-    if (sp > 120) for (const q of S.players) { if (q.team === p.team || q.state === 'fallen' || q.state === 'hurt' || q.state === 'getup' || q.holding) continue; if (hyp(q.x - fx, q.y - fy) < 20) slideHits(p, q); }
+    if (sp > 120 && !blocking(p)) for (const q of S.players) { if (q.team === p.team || q.state === 'fallen' || q.state === 'hurt' || q.state === 'getup' || q.holding) continue; if (hyp(q.x - fx, q.y - fy) < 20) slideHits(p, q); }
   }
 }
 
-// ---------- the ball you see while someone's dribbling ----------
-// The game plays with S.ball, which is always within reach. What's drawn (b.vis, next to S.ball) only ever does one of two things: it rolls in
-// a straight line, slowing on the grass, or a foot is on it. He knocks it on with little touches; when he turns, the nearer foot goes to it
-// and cuts it with the inside or the outside, or on a sharp turn guides it round close to his body with the side of his foot. The leg that does it is put on
-// the ball in V.rig, a copy of his skeleton that's only for drawing. None of this can change the play.
+// ---------- dribbling ----------
+// There's one ball. While somebody's dribbling it rolls in a straight line, slowing on the grass, and only a touch of his foot changes that
+// (dribTick, dribTouch). Running, a foot meets it as it comes through in the stride; when he turns, the better foot goes to it at once and cuts
+// it the new way. A ball that's in front of him can't be hit backwards, so to stop or turn right round he kills it first, then takes it with him.
+// The legs are drawn in V.rig (b.vis), a copy of his skeleton: the foot goes out to the ball for the touch, then straight back to his stride.
 const FOOT_PH = { R: .9, L: .4 };   // when in the stride each foot comes through to meet the ball
 const footD = (p, K) => { const d = (((p.ph / TAU - FOOT_PH[K]) % 1) + 1) % 1; return d > .5 ? d - 1 : d; };
-const VT = { at: 18, swing: .1, out: .13 };
+// at: how far in front of him a foot meets it   swing: how long before a touch the foot sets off for it   cut: the same when he turns   out: and back
+// gap: the shortest time between two touches   reach: the furthest he can touch it from   leg: how far a foot goes from his hip (fw), out to its own side, and across him
+const DB = { at: 18, swing: .1, cut: .06, out: .12, gap: .08, reach: 25, leg: 17, side: 9, across: 7 };
+const dribAcc = o => ACC * .8 * (isCtl(o) ? 1 - .3 * (o.burst || 0) : 1);
 // where he'll be, and how fast he'll be going, in T seconds, the way he's trying to run now
 function visAhead(o, T) {
-  const ex = o.dvx - o.vx, ey = o.dvy - o.vy, e = hyp(ex, ey), t1 = Math.min(T, e / (ACC * .7)), k = e > 1 ? t1 * ACC * .7 / e : 1, vx = o.vx + ex * k, vy = o.vy + ey * k;
+  const ex = o.dvx - o.vx, ey = o.dvy - o.vy, e = hyp(ex, ey), ac = dribAcc(o), t1 = Math.min(T, e / ac), k = e > 1 ? t1 * ac / e : 1, vx = o.vx + ex * k, vy = o.vy + ey * k;
   return { x: o.x + (o.vx + vx) / 2 * t1 + vx * (T - t1), y: o.y + (o.vy + vy) / 2 * t1 + vy * (T - t1), vx, vy };
 }
 // the next time a foot comes through, at least about `want` seconds from now
 function visNext(o, want) {
   const c = cadence(Math.max(hyp(o.vx, o.vy), hyp(o.dvx, o.dvy))); let N = null;
-  for (const K of ['R', 'L']) { let t = ((-footD(o, K) % 1) + 1) % 1 / c; while (t < want * .75) t += 1 / c; if (!N || t < N.t) N = { K, t }; }
+  for (const K of ['R', 'L']) { let t = ((-footD(o, K) % 1) + 1) % 1 / c; while (t < want * .75) t += .5 / c * 2; if (!N || t < N.t) N = { K, t }; }
   return N;
 }
-// where the ball should be when he gets to it in T seconds: just in front of the foot that will meet it
-function visSpot(o, T, K) {
+const dribStill = o => hyp(o.dvx, o.dvy) < 30 || S.now - (o.shT ?? -9) < .05;
+// where the ball should be when he gets to it in T seconds: just in front of the foot that will meet it (standing still: by his feet)
+function dribSpot(o, D, T, K) {
   const q = visAhead(o, T), v = hyp(q.vx, q.vy), hx = v > 30 ? q.vx / v : Math.cos(o.face), hy = v > 30 ? q.vy / v : Math.sin(o.face), s = K === 'R' ? 2.5 : -2.5;
-  const tn = hyp(o.vx, o.vy) > 40 && hyp(o.dvx, o.dvy) > 40 ? Math.abs(angDiff(Math.atan2(o.vy, o.vx), Math.atan2(o.dvy, o.dvx))) : 0;
-  const at = tn > .35 ? VT.at - 2.5 : VT.at + (S.ball.drib ? S.ball.drib.amp * .12 : 0);   // (tight to him on a turn)
-    // (a little further on the faster he's going)
-  return { x: clamp(q.x + hx * at - hy * s, 4, PW - 4), y: clamp(q.y + hy * at + hx * s, 4, PH - 4), v };
+  const at = dribStill(o) ? 13 : DB.at + Math.min(3, D.amp * .12);
+  return { x: clamp(q.x + hx * at - hy * s, 4, PW - 4), y: clamp(q.y + hy * at + hx * s, 4, PH - 4) };
 }
 // the touch that would send it there: its new speed, and how it slows
-function visAim(o, V) {
-  const sp = Math.max(hyp(o.vx, o.vy), hyp(o.dvx, o.dvy)), A = S.ball.drib ? clamp(S.ball.drib.amp, 2, 11) : 3, kick = isCtl(o) && (o.charge || o.buffer || o.tap || o.wind), turn = hyp(o.dvx - o.vx, o.dvy - o.vy) > 70;
-  const N = visNext(o, (kick || turn || A < 9 ? .5 : 1) / cadence(sp)), G = visSpot(o, N.t, N.K); let mx = (G.x - V.x) / N.t, my = (G.y - V.y) / N.t; const m = hyp(mx, my) || 1, c = Math.min(1, 430 / m); mx *= c; my *= c;
+function dribAim(o, D) {
+  const b = S.ball, sp = Math.max(hyp(o.vx, o.vy), hyp(o.dvx, o.dvy)), A = clamp(D.amp, 2, 14), kick = isCtl(o) && (o.charge || o.buffer || o.tap), turn = hyp(o.dvx - o.vx, o.dvy - o.vy) > 70;
+  const N = visNext(o, (kick || turn || A < 9 ? .5 : A < 12.5 ? 1 : 1.5) / cadence(sp)), G = dribSpot(o, D, N.t, N.K); let mx = (G.x - b.x) / N.t, my = (G.y - b.y) / N.t; const m = hyp(mx, my) || 1, c = Math.min(1, 430 / m); mx *= c; my *= c;
   const a = m * c < 20 ? 0 : Math.min(8 * A / (N.t * N.t), 230, 1.6 * m * c / N.t), ux = mx / (m * c), uy = my / (m * c);
-  return { vx: mx + ux * a * N.t / 2, vy: my + uy * a * N.t / 2, ax: -ux * a, ay: -uy * a, N, v: G.v };
+  return { vx: mx + ux * a * N.t / 2, vy: my + uy * a * N.t / 2, ax: -ux * a, ay: -uy * a, N };
 }
-// where a foot's ankle goes for a touch that changes the ball's speed by (jx, jy): behind it to knock it on, at its side to cut it
-function visFoot(o, V, C) {
-  const fx = Math.cos(o.yaw), fy = Math.sin(o.yaw);
-  const w = C.sole ? .7 : C.w, sd = -Math.sign(C.c) * w * (BR + 2.1), bk = lerp(BR + FIG.foot - .8, FIG.foot - .7, w), F = { x: V.x - fx * bk - fy * sd, y: V.y - fy * bk + fx * sd, z: 3.3 };
-  if (!C.sole) return F;
-  // guiding it round a turn: the side of the foot on the outside of the ball, or as far round it as his leg gets from where he is
-  const s = C.K === 'R' ? FIG.hipW : -FIG.hipW, hx = o.x - fy * s, hy = o.y + fx * s, dx = hx - V.x, dy = hy - V.y, d = hyp(dx, dy) || 1, m = lerp(BR + 2.1, BR + FIG.foot - .8, Math.abs(dx * fx + dy * fy) / d), nx = V.x + dx / d * m, ny = V.y + dy / d * m;
-  let k = 0; while (k < 1 && hyp(lerp(F.x, nx, k) - hx, lerp(F.y, ny, k) - hy) > 17) k += .1;
-  C.q = C.q == null ? k : C.q + (Math.min(1, k) - C.q) * .35;
-  return { x: lerp(F.x, nx, C.q), y: lerp(F.y, ny, C.q), z: 3.3 };
+// where a foot's ankle goes to send a ball at (x, y) the way of (jx, jy), as far as his leg goes: behind it to knock it on, beside it to cut it, its side
+// against it to drag it back. kill: the inside of the foot against its side. gap: how far short of the ball that leaves the foot
+function dribFoot(o, x, y, jx, jy, K, kill) {
+  const fx = Math.cos(o.yaw), fy = Math.sin(o.yaw), s = K === 'R' ? 1 : -1, j = hyp(jx, jy) || 1, a = (jx * fx + jy * fy) / j, c = (jy * fx - jx * fy) / j;
+  let bk, sd; if (kill) { bk = 4; sd = s * (BR + 2.1); } else if (a >= 0) { bk = lerp(BR + FIG.foot - .8, BR, Math.abs(c)); sd = -c * (BR + 2.1); } else { bk = lerp(BR, .5, -a); sd = -(Math.abs(c) > .2 ? c : -s * .3) * (BR + 2.1); }
+  const rx = x - o.x, ry = y - o.y, f0 = rx * fx + ry * fy - bk, n0 = ry * fx - rx * fy + sd - s * FIG.hipW; let f = clamp(f0, -9, DB.leg), n = s * clamp(n0 * s, -DB.across, DB.side); const h = hyp(f, n); if (h > DB.leg) { f *= DB.leg / h; n *= DB.leg / h; }
+  n += s * FIG.hipW; return { x: o.x + fx * f - fy * n, y: o.y + fy * f + fx * n, gap: hyp(f - f0, n - s * FIG.hipW - n0) };
+}
+// a ball in front of him that has to stop or come back: 2, it's rolling and he has to kill it first; 1, it's (nearly) still and he can drag it back
+function dribBack(o, A) {
+  const b = S.ball, rx = b.x - o.x, ry = b.y - o.y, r = hyp(rx, ry) || 1, jx = A.vx - b.vx, jy = A.vy - b.vy, j = hyp(jx, jy); if (r < 7 || j < 60 || (jx * rx + jy * ry) / (j * r) > -.55) return 0;
+  return dribStill(o) || (b.vx * rx + b.vy * ry) / r > 45 ? 2 : 1;
+}
+// what the ball makes him do with his feet, before the way he wants to go: catch up one he's knocked too far to turn yet; finish his step to one he's
+// killing; and get right up to one he's about to drag back
+function dribStep(p) {
+  const D = S.ball.drib, b = S.ball; if (!D || D.o !== p || b.owner !== p || p.state !== 'run') return null; const x = b.x - p.x, y = b.y - p.y, d = hyp(x, y) || 1, sp = hyp(p.vx, p.vy); let v;
+  if (D.need) v = Math.max(110, hyp(b.vx, b.vy) + (dribStill(p) ? 80 : 45)); else if ((D.hold || D.C && !D.C.done && D.C.kill) && d > 13) v = Math.max(sp, 60, hyp(b.vx, b.vy) * .95); else if (D.take && d > 11) v = Math.min(165, Math.sqrt(1300 * (d - 10))); else return null;
+  return [x / d * v, y / d * v];
+}
+function dribTouch(o, D, C) {
+  const b = S.ball, A = dribAim(o, D), back = dribBack(o, A) === 2; D.take = false;
+  if (back) {
+    // he kills it: it dies by where he'll be when he's turned (or stopped)
+    const still = dribStill(o), T = still ? .19 : .17, q = visAhead(o, still ? .36 : T), rx = b.x - o.x, ry = b.y - o.y, r = hyp(rx, ry) || 1, ux = rx / r, uy = ry / r, s = C.K === 'R' ? 4 : -4, at = still ? 12 : 5;
+    let gx = q.x + ux * at - uy * s - b.x, gy = q.y + uy * at + ux * s - b.y; const bk = gx * ux + gy * uy; if (bk < 0) { gx -= ux * bk; gy -= uy * bk; } const g = hyp(gx, gy), k = Math.min(1, 70 * T / (g || 1));
+    b.vx = 2 * gx * k / T; b.vy = 2 * gy * k / T; D.ax = -b.vx / T; D.ay = -b.vy / T; D.N = { K: C.K, t: T }; D.take = !still;
+  } else { b.vx = A.vx; b.vy = A.vy; D.ax = A.ax; D.ay = A.ay; D.N = A.N; }
+  D.since = 0; D.hit = back ? 'kill' : 'touch';
+}
+function dribTick(o, dt) {
+  const b = S.ball, sp = hyp(o.vx, o.vy), me = isCtl(o); let D = b.drib;
+  if (!D || D.o !== o) D = b.drib = { o, amp: 0, ax: 0, ay: 0, N: null, C: null, since: 9, first: true, need: false, hit: null };
+  const spr = clamp(me ? (sp / (.92 * o.spd) - RUN) / (SPRINT - RUN) : (sp - RUN) / (SPRINT - RUN), 0, 1), go = Math.min(1, sp / (RUN * .8));
+  // how far he knocks it on: bigger the faster he goes, and biggest in your own burst (where a defender can nick it). About to kick: it stays at his feet
+  const amp = go * (me ? 4.5 + 20 * spr : 4 + 4.5 * spr) * (me && (o.charge || o.buffer || o.tap || o.wind) ? .3 : 1); D.amp += (amp - D.amp) * Math.min(1, (amp < D.amp ? 9 : 5) * dt);
+  b.z = Math.max(0, b.z - 220 * dt); b.vz = 0; calm(b); D.since += dt; D.hit = null; D.need = false;
+  // swinging at it, or in a challenge: it runs along with him, just in front
+  if (o.state !== 'run' || o.wind) {
+    const hx = sp > 25 ? o.vx / sp : Math.cos(o.face), hy = sp > 25 ? o.vy / sp : Math.sin(o.face), w = 12, at = 17;
+    b.vx += clamp(w * w * (o.x + hx * at - b.x) + 2 * w * (o.vx - b.vx), -2600, 2600) * dt; b.vy += clamp(w * w * (o.y + hy * at - b.y) + 2 * w * (o.vy - b.vy), -2600, 2600) * dt; b.x += b.vx * dt; b.y += b.vy * dt; D.C = null; D.N = null; D.ax = D.ay = 0; D.first = false; return;
+  }
+  // his first touch takes it with him, whichever way he's going
+  if (D.first) { D.first = false; dribTouch(o, D, { K: visNext(o, .1).K }); }
+  { const nx = b.vx + D.ax * dt, ny = b.vy + D.ay * dt; if (nx * b.vx + ny * b.vy <= 0) b.vx = b.vy = D.ax = D.ay = 0; else { b.vx = nx; b.vy = ny; } b.x += b.vx * dt; b.y += b.vy * dt; }
+  if (!D.N) D.N = visNext(o, .1); D.N.t -= dt;
+  let C = D.C; if (C && C.done) { C.out += dt; if (C.out > DB.out) C = D.C = null; }
+  const still = dribStill(o), r = hyp(b.x - o.x, b.y - o.y); D.hold = (!C || C.done) && D.since <= DB.gap && dribBack(o, dribAim(o, D)) === 2;   // (he's only just touched it, and wants it back)
+  const Z = b.skl && b.skl.p === o ? b.skl : null, over = Z && r < 24 && (Z.k === 'step' && Z.t < Math.max(Z.hold, .12) || Z.k === 'rush');   // (a foot's going round it: nobody touches it)
+  if ((!C || C.done) && D.since > DB.gap && !over) {
+    // is it no longer going where he is, or is it time for the next touch?
+    const T = Math.max(.06, D.N.t), G = dribSpot(o, D, T, D.N.K), mv = hyp(b.vx, b.vy); let off;
+    if (still) off = mv > 60 || (r < 8 || r > 21) && mv < 20; else { const px = b.x + b.vx * T + D.ax * T * T / 2, py = b.y + b.vy * T + D.ay * T * T / 2; off = hyp(px - G.x, py - G.y) > 8; if (Z && Z.k === 'cut' && !Z.out && r < DB.reach) { off = true; Z.out = true; } }
+    if (off || !still && D.N.t < DB.swing) {
+      const T1 = off ? DB.cut : Math.max(DB.cut, D.N.t), A = dribAim(o, D), bk = dribBack(o, A), kill = bk === 2, jx = A.vx - b.vx, jy = A.vy - b.vy; let K = D.N.K; D.take = bk === 1;
+      // the foot that gets to it best, and rather one that's swinging through than one he's standing on
+      if (off) { let best = 1e9; for (const k of ['R', 'L']) { const F = dribFoot(o, b.x + (b.vx - o.vx) * T1, b.y + (b.vy - o.vy) * T1, jx, jy, k, kill), d = footD(o, k), e = F.gap + (d > .08 && d < .45 && sp > 60 ? 3 : 0) + (Z && Z.foot ? (Z.k === 'cut') === (k === Z.foot) ? -4 : 0 : 0); if (e < best) { best = e; K = k; } } }
+      if (!D.take || r < 17.5) C = D.C = { K, t: 0, T: T1, out: 0, done: false, kill, jx, jy, rel: null };
+    }
+  }
+  if (C && !C.done) {
+    C.t += dt; if (C.t >= C.T - 1e-6) {
+      if (r < DB.reach) { const vx = b.vx, vy = b.vy; dribTouch(o, D, C); C.kill = D.hit === 'kill'; C.jx = b.vx - vx; C.jy = b.vy - vy; C.done = true; }
+      else D.need = true;   // (it's too far off: he has to get to it first. See physicsPlayers)
+    }
+  }
+}
+// the drawn skeleton of whoever's got it: each foot out to the ball for its touch, then back
+function skillLeg(K) {
+  if (K.k !== 'step' && K.k !== 'rush' || K.big < .4) return null; const O = K.k === 'step' ? .19 : SK.over, i = Math.floor(K.t / O), u = K.t / O - i; if (i >= K.n) return null;
+  return { K: i % 2 ? K.foot === 'R' ? 'L' : 'R' : K.foot, u, w: Math.min(1, u / .22, (1 - u) / .22) };
 }
 function visTick(dt) {
   const b = S.ball; if (!b) return;
@@ -2406,75 +2722,28 @@ function visTick(dt) {
   // the ball's gone while he was down over it: he comes back up smoothly
   if (V && V.o && V.o !== o && V.dip > .5) S.rise = { p: V.o, d: V.dip, rig: null };
   const U = S.rise; if (U) { U.d *= Math.exp(-14 * dt); if (U.d < .2 || U.p === o || U.p.state !== 'run' || U.p.holding || !S.players.includes(U.p)) S.rise = null; else { const q = poseOf(U.p, true); U.rig = rigOf(U.p, q.P, q.dF, q.dR); rigDip(U.rig, U.d, null, U.p.yaw); } }
-  if (!o || o.holding || o.gk || b.carry || S.phase !== 'play') {
-    // kicked, lost or picked up: what's drawn joins the real ball at once (a few hundredths of a second)
-    if (V) { V.o = null; V.rig = null; const k = Math.exp(-dt / .04); V.dx *= k; V.dy *= k; if (b.carry || b.placed || (o && o.holding) || S.phase !== 'play' || hyp(V.dx, V.dy) < .2) b.vis = null; }
-    return;
+  const D = b.drib; if (!o || o.holding || o.gk || b.carry || S.phase !== 'play' || !D || D.o !== o) { b.vis = null; return; }
+  if (!V || V.o !== o) V = b.vis = { o, dx: 0, dy: 0, rig: null, dip: 0, C: null, gap: 0, F: { R: { u: 0, x: 0, y: 0 }, L: { u: 0, x: 0, y: 0 } } };
+  const q = poseOf(o, true), R = V.rig = rigOf(o, q.P, q.dF, q.dR), C = D.C, s = htOf(o) / BODY_H, leg = FIG.thigh + FIG.shin - .3; V.C = C; V.gap = 0; let dip = 0;
+  for (const K of ['R', 'L']) {
+    const f = V.F[K], L = R.legs[K === 'R' ? 0 : 1];
+    if (C && C.K === K && !C.done) {
+      const T = Math.max(0, C.T - C.t), F = dribFoot(o, b.x + (b.vx - o.vx) * T, b.y + (b.vy - o.vy) * T, C.jx, C.jy, K, C.kill); f.x = F.x - o.x; f.y = F.y - o.y; f.u = Math.max(f.u, ease(Math.min(1, C.t / C.T))); V.gap = F.gap;
+    } else if (C && C.K === K && C.out === 0) {
+      const F = dribFoot(o, b.x - b.vx * dt, b.y - b.vy * dt, C.jx, C.jy, K, C.kill); f.x = F.x - o.x; f.y = F.y - o.y; f.u = 1; V.gap = F.gap; f.j = [C.jx, C.jy, hyp(C.jx, C.jy) || 1];
+    } else if (f.u > 0) { if (f.j) { f.x += f.j[0] / f.j[2] * 26 * dt * f.u; f.y += f.j[1] / f.j[2] * 26 * dt * f.u; } f.u = Math.max(0, f.u - dt / (b.skl && b.skl.k === 'step' && b.skl.t < .13 ? .045 : DB.out)); if (!f.u) f.j = null; }   // (through the ball a touch, then back)
+    if (!f.u) continue;
+    f.A = [o.x + f.x / s, o.y + f.y / s, 3.3 / s]; const hd = Math.min(hyp(f.A[0] - L.hip[0], f.A[1] - L.hip[1]), 20); dip = Math.max(dip, clamp(L.hip[2] - f.A[2] - Math.sqrt(leg * leg - hd * hd), 0, 4) * ease(f.u));
   }
-  if (!V || V.o !== o) V = b.vis = { o, x: b.x + (V ? V.dx : 0), y: b.y + (V ? V.dy : 0), dx: 0, dy: 0, vx: b.vx, vy: b.vy, ax: 0, ay: 0, N: visNext(o, .1), C: null, since: 9, rig: null, gap: 9, slip: 0, dip: 0, far: true, age: 0 };
-  const sp = hyp(o.vx, o.vy); V.since += dt; V.age += dt; V.slip = 0; V.hit = null;
-  const free = o.state === 'run' && !o.wind;
-  // just won and still on its way to him, or he's in a tackle: it's the game's own ball that's drawn
-  if (V.far && (hyp(b.x - o.x, b.y - o.y) < 27 || V.age > .5)) V.far = false;
-  const own = V.far || !free;
-  // rolling: a straight line, never backwards
-  if (own) { const k = Math.exp(-dt / .05); V.x = b.x + V.dx * k; V.y = b.y + V.dy * k; V.vx = b.vx; V.vy = b.vy; V.ax = V.ay = 0; V.C = null; V.since = 9; V.N.t = .05; }
-  else if (!(V.C && V.C.on)) {
-    const nx = V.vx + V.ax * dt, ny = V.vy + V.ay * dt; if (nx * V.vx + ny * V.vy <= 0) V.vx = V.vy = V.ax = V.ay = 0; else { V.vx = nx; V.vy = ny; }
-    V.x += V.vx * dt; V.y += V.vy * dt;
+  // a stepover: the foot goes over the front of the ball from the inside out, without touching it
+  const Z = b.skl && b.skl.p === o ? skillLeg(b.skl) : null; if (Z) {
+    const f = V.F[Z.K], L = R.legs[Z.K === 'R' ? 0 : 1], k = Z.K === 'R' ? 1 : -1, u = Z.u, fx = Math.cos(o.yaw), fy = Math.sin(o.yaw), up = Math.sin(Math.PI * u), rx = b.x - o.x, ry = b.y - o.y;
+    const F = Math.min(14.5, rx * fx + ry * fy - 4 + 6 * up), N = ry * fx - rx * fy + k * lerp(-6.5, 9.5, ease(u)); f.x = fx * F - fy * N; f.y = fy * F + fx * N; f.u = Math.max(Z.w, 1e-3); f.j = null;
+    f.A = [o.x + f.x / s, o.y + f.y / s, (3.3 + 8.5 * up) / s];
   }
-  V.N.t -= dt;
-  let C = V.C;
-  if (!own && (!C || C.done) && V.since > .05) {
-    // time for the next touch? or is it no longer going where he is?
-    const T = Math.max(.06, V.N.t), G = visSpot(o, T, V.N.K), still = sp < 30 && hyp(o.dvx, o.dvy) < 30;
-    const px = V.x + V.vx * T + V.ax * T * T / 2, py = V.y + V.vy * T + V.ay * T * T / 2, miss = hyp(px - G.x, py - G.y), near = hyp(V.x - o.x, V.y - o.y) < 13;
-    const off = miss > (still ? 11 : 8) || (near && !still) || (still && hyp(V.x - o.x, V.y - o.y) > 25);
-    if (off || (!still && V.N.t < VT.swing && V.since > .1)) {
-      const A = visAim(o, V), jx = A.vx - V.vx, jy = A.vy - V.vy, j = hyp(jx, jy) || 1, fx = Math.cos(o.yaw), fy = Math.sin(o.yaw), a = (jx * fx + jy * fy) / j, c = (jy * fx - jx * fy) / j, bk = (V.x - o.x) * fx + (V.y - o.y) * fy;
-      const sole = (j > 60 && a < -.75) || (off && (still || bk < 6)), w = sole ? 0 : j < 25 ? 0 : clamp(Math.abs(c) * 1.3 / (Math.max(0, a) + Math.abs(c) + .01), 0, .65);
-      C = { sole, c, w, t: 0, T: off ? .07 : Math.max(.05, V.N.t), out: 0, on: false, done: false, K: V.N.K };
-      // the nearer foot, and rather one that's swinging through than one he's standing on
-      if (off) { let best = 1e9; for (const K of ['R', 'L']) { const F = visFoot(o, V, C), s = K === 'R' ? 1 : -1, d = footD(o, K), e = hyp(F.x - o.x + fy * s * FIG.hipW, F.y - o.y - fx * s * FIG.hipW) + (d > .08 && d < .45 && sp > 60 ? 4 : 0); if (e < best) { best = e; C.K = K; } } if (best > (Math.abs(angDiff(Math.atan2(o.vy, o.vx), Math.atan2(o.dvy, o.dvx))) > .3 ? 17 : 19)) C.sole = true; }   // (too far round it for a cut: he guides it instead)
-      if (C.sole) { const g = angDiff(o.yaw, Math.atan2(o.dvy, o.dvx)); C.c = !still && Math.abs(g) > .3 && Math.abs(g) < 2.9 ? Math.sign(g) : C.K === 'R' ? -1 : 1; C.q = null; }   // (into the turn, or with the inside of the foot)
-      V.C = C;
-    }
-  }
-  if (C && C.on) {
-    // his foot's on the side of it: he guides it round to the front, close to him, then lets it go
-    C.t += dt;
-    const rx = b.x - o.x, ry = b.y - o.y, r = hyp(rx, ry) || 1, k = Math.min(1, 15.5 / r), pl = V.gap > 1 ? 15 : 9, wx = o.vx + clamp((o.x + rx * k - V.x) * pl, -300, 300), wy = o.vy + clamp((o.y + ry * k - V.y) * pl, -300, 300), q = Math.min(1, (V.gap > 1 ? 45 : 26) * dt);
-    V.vx += (wx - V.vx) * q; V.vy += (wy - V.vy) * q; V.x += V.vx * dt; V.y += V.vy * dt; V.since = 0;
-    const still = sp < 30 && hyp(o.dvx, o.dvy) < 30, g = Math.abs(angDiff(still ? o.face : Math.atan2(o.dvy, o.dvx), Math.atan2(V.y - o.y, V.x - o.x)));
-    if (C.t > .1 && (g < .5 || C.t > .7) && (!still || hyp(V.vx, V.vy) < 18)) {
-      if (still) V.vx = V.vy = V.ax = V.ay = 0; else { const A = visAim(o, V); V.vx = A.vx; V.vy = A.vy; V.ax = A.ax; V.ay = A.ay; V.N = A.N; }
-      C.on = false; C.done = true; V.hit = 'sole';
-    }
-  } else if (C && !C.done) C.t += dt;
-  else if (C) { C.out += dt; if (C.out > VT.out) C = V.C = null; }
-  // the drawn skeleton, with that foot on the ball
-  const q = poseOf(o, true), R = V.rig = rigOf(o, q.P, q.dF, q.dR);
-  if (C) {
-    const s = htOf(o) / BODY_H, F = visFoot(o, V, C), L = R.legs[C.K === 'R' ? 0 : 1], u = C.on ? 1 : C.done ? 1 - ease(C.out / VT.out) : ease(Math.min(1, C.t / C.T));
-    const A = [o.x + (F.x - o.x) / s, o.y + (F.y - o.y) / s, F.z / s];
-    // he sinks into it as far as he needs to for that foot to get there, the other leg bending under him
-    const hd = Math.min(hyp(A[0] - L.hip[0], A[1] - L.hip[1]), 21.5), leg = FIG.thigh + FIG.shin - .3; V.dip += (clamp(L.hip[2] - A[2] - Math.sqrt(leg * leg - hd * hd), 0, 9) * u - V.dip) * Math.min(1, 40 * dt); rigDip(R, V.dip, L, o.yaw);
-    const reach = legTo(L, A, u, o.yaw); V.gap = reach;
-    if (!C.on && !C.done && C.t >= C.T - 1e-6) {
-      // (a foot behind the ball can't bring it back: if he's changed his mind on the way, he guides it round instead)
-      const A = visAim(o, V), jx = A.vx - V.vx, jy = A.vy - V.vy; if (!C.sole && jx * Math.cos(o.yaw) + jy * Math.sin(o.yaw) < -.6 * hyp(jx, jy) && hyp(jx, jy) > 60) { C.sole = true; C.w = 0; C.T = C.t + .034; } else
-      if (reach < (C.sole ? 2.5 : 1.6)) {
-        // there: a touch
-        V.since = 0; V.hit = C.sole ? 'trap' : C.w < .45 ? 'push' : (C.c > 0) === (C.K === 'L') ? 'inside' : 'outside';
-        if (C.sole) { C.on = true; C.t = 0; } else { V.vx = A.vx; V.vy = A.vy; V.ax = A.ax; V.ay = A.ay; V.N = A.N; C.done = true; }
-      } else if (!C.sole) { C.sole = true; C.w = 0; C.T = C.t + .034; }   // (he can't get round it: he guides it instead)
-      else if (C.t > C.T + .1 && reach > 6 || C.t > C.T + .3) { V.C = null; V.since = 0; if (V.N.t < .05) V.N = visNext(o, .1); }   // (couldn't get there: he tries again)
-    }
-  } else { V.gap = 9; V.dip *= Math.exp(-14 * dt); if (V.dip > .05) rigDip(R, V.dip, null, o.yaw); }
-  // the safety net: the picture must never leave the ball the game is playing with. It's hardly ever needed
-  const ex = b.x - V.x, ey = b.y - V.y, e = hyp(ex, ey), lim = 27; if (e > lim && !own && !(C && C.on)) { const k = (1 - lim / e) * Math.min(1, 7 * dt); V.x += ex * k; V.y += ey * k; V.slip = e * k; }
-  V.x = clamp(V.x, Math.min(3, b.x), Math.max(PW - 3, b.x)); V.y = clamp(V.y, Math.min(3, b.y), Math.max(PH - 3, b.y));
-  V.dx = V.x - b.x; V.dy = V.y - b.y;
+  // he sinks into it as far as he needs to for that foot to get there, the other leg bending under him
+  V.dip += (dip - V.dip) * Math.min(1, 26 * dt); const on = ['R', 'L'].filter(K => V.F[K].u > 0); if (V.dip > .05) rigDip(R, V.dip, on.length ? R.legs[on[0] === 'R' ? 0 : 1] : null, o.yaw);
+  for (const K of on) legTo(R.legs[K === 'R' ? 0 : 1], V.F[K].A, ease(V.F[K].u), o.yaw);
 }
 // lowers a drawn skeleton by d, its feet (all but leg `not`, which is on its way to the ball) staying where they are
 function rigDip(R, d, not, yaw) {
@@ -2492,11 +2761,11 @@ function legTo(L, A, w, yaw, keep) {
   L.knee = vA(vA(H, n, a * ca), pl, a * sa); L.ank = vA(H, n, r); if (L.ank[2] < 2.6) L.ank[2] = 2.6; L.heel = vA(L.ank, ft, -1.2); L.toe = vA(L.ank, ft, FIG.foot);
   return Math.hypot(A[0] - L.ank[0], A[1] - L.ank[1], A[2] - L.ank[2]);
 }
-const seenBall = () => { const b = S.ball, V = b.vis; return V ? { x: b.x + V.dx, y: b.y + V.dy, z: b.z, V } : b; };
+const seenBall = () => S.ball;
 // how far through a stride he is since his last touch of the ball (0 to 1): the right foot meets it as it comes through
 const TOUCH_PH = .9, strideU = p => ((p.ph / TAU - TOUCH_PH) % 1 + 1) % 1;
 function ballTick(dt) {
-  const b = S.ball; if (b.drib && b.drib.o !== b.owner) b.drib = null;
+  const b = S.ball; if (b.drib && b.drib.o !== b.owner) b.drib = null; if (b.skl && b.skl.p !== b.owner) b.skl = null;
   b.px = b.x; b.py = b.y; b.pz = b.z;
   if (b.carry) { carryTick(b, dt); return; }
   const o = b.owner;
@@ -2506,26 +2775,7 @@ function ballTick(dt) {
       if (R) { b.x = R.ball[0]; b.y = R.ball[1]; b.z = Math.max(0, R.ball[2] - BR); } else { b.x = o.x + Math.cos(o.face) * 8; b.y = o.y + Math.sin(o.face) * 8; b.z = 28; }
       b.vx = o.vx; b.vy = o.vy; b.vz = 0; calm(b); return;
     }
-    // dribbling: once a stride the foot knocks the ball on, it runs ahead and he catches it up, just as the foot comes through again.
-    // Between touches it mostly keeps its line, and the touch turns it, so on a turn it swings round him. The push is bigger
-    // the faster he goes, and biggest in your own burst (where a defender can nick it), but never more than he can catch up in a stride.
-    const sp = hyp(o.vx, o.vy), me = isCtl(o), mx = sp > 25 ? o.vx / sp : Math.cos(o.face), my = sp > 25 ? o.vy / sp : Math.sin(o.face);
-    const fx = Math.cos(o.face) * .4 + mx * .6, fy = Math.sin(o.face) * .4 + my * .6, want = hyp(fx, fy) > .05 ? Math.atan2(fy, fx) : o.face;
-    const spr = clamp(me ? (sp / (.92 * o.spd) - RUN) / (SPRINT - RUN) : (sp - RUN) / (SPRINT - RUN), 0, 1), go = Math.min(1, sp / (RUN * .8));
-    let D = b.drib; if (!D || D.o !== o) D = b.drib = { o, a: Math.atan2(b.y - o.y, b.x - o.x), amp: 0, x: null, y: 0 };
-    const u = strideU(o), near = Math.exp(-((Math.min(u, 1 - u) / .18) ** 2));
-    // about to kick: a shorter touch, to have it at his feet
-    const amp = go * (me ? 4.5 + 20 * spr : 4 + 4.5 * spr) * (me && (o.charge || o.buffer || o.tap || o.wind) ? .3 : 1);
-    D.amp += (amp - D.amp) * Math.min(1, (amp < D.amp ? 9 : 5) * dt);
-    D.a += clamp(angDiff(D.a, want) * (6 + 8 * near) * (me ? 1 - .3 * spr : 1), -11, 11) * dt;
-    const cx = Math.cos(D.a), cy = Math.sin(D.a), base = PR + (me ? 3 - 6 * spr : 2.4) + sp * .03; let ahead = base + D.amp * 4 * u * (1 - u);
-    // (you don't knock it out of play yourself: near a line the push is shorter)
-    if (me) { const room = Math.min(cx > .01 ? (PW - 3 - o.x) / cx : cx < -.01 ? (3 - o.x) / cx : 1e9, cy > .01 ? (PH - 3 - o.y) / cy : cy < -.01 ? (3 - o.y) / cy : 1e9); ahead = Math.max(base, Math.min(ahead, room)); }
-    // a damped spring keeps it to that path, so it still carries on for a moment when he stops or turns sharply
-    const ox = cx * ahead, oy = cy * ahead, lim = v => clamp(v, -320, 320), rx = D.x == null ? 0 : lim((ox - D.x) / dt), ry = D.x == null ? 0 : lim((oy - D.y) / dt), w = 10; D.x = ox; D.y = oy;
-    b.vx += (w * w * (o.x + ox - b.x) + 2 * w * (o.vx + rx - b.vx)) * dt; b.vy += (w * w * (o.y + oy - b.y) + 2 * w * (o.vy + ry - b.vy)) * dt;
-    b.x += b.vx * dt; b.y += b.vy * dt; b.z = Math.max(0, b.z - 220 * dt); b.vz = 0; calm(b);
-    b.roll += sp * dt * .16; return;
+    dribTick(o, dt); b.roll += hyp(b.vx, b.vy) * dt * .16; return;
   }
   const imp = ballStep(b, dt); if (imp > 160) sfx('thud', Math.min(1, imp / 500));
   b.roll += hyp(b.vx, b.vy) * dt * .16;
@@ -2722,22 +2972,23 @@ function ballInteractions(dt) {
   }
   let best = null, bd = 1e9;
   for (const p of S.players) {
-    if (p.kickCD > 0 || (p.state !== 'run' && p.state !== 'tackle' && p.state !== 'dive')) continue;
+    const bk = blocking(p); if (p.kickCD > 0 || (p.state !== 'run' && p.state !== 'tackle' && p.state !== 'dive' && !bk) || barred(p)) continue;
     if (p.gk && shotAtKeeper(p)) continue;
     const hands = p.gk && inOwnBox(p.team, p.x, p.y), dv = p.state === 'dive';
     // your side stretches for a ball that comes close: a long way (about 2 m) for a pass meant for them, about 1.2 m for any other
     const ext = p.gk || p.state !== 'run' || b.z >= 34 ? 0 : S.human === p.team.idx ? (b.intended === p ? 54 : 32) : b.intended === p ? p.team.sk.reach : 0;
-    const reach = hands ? (dv ? 23 : 20) : Math.max(PR + BR + 2.5, ext);
+    const reach = bk ? 27 : hands ? (dv ? 23 : 20) : Math.max(PR + BR + 2.5, ext);
     const cx = dv ? p.x : p.x + Math.cos(p.face) * 3, cy = dv ? p.y + p.diveDir * 10 : p.y + Math.sin(p.face) * 3, d = segDist(cx, cy, b.px, b.py, b.x, b.y);
     if (d > reach || b.z > (hands ? (dv ? 66 : 84) : 66) + p.jz) continue;
     if (d < bd) { bd = d; best = p; }
   }
+  if (best && blocking(best) && hyp(b.vx, b.vy) > 260) { blockIt(best); return; }
   if (best) { if (bd > PR + BR + 5 && !best.gk) { best.rT = 0; best.rDir = Math.atan2(b.y - best.y, b.x - best.x); } touchBall(best); }
 }
 function segDist(x, y, x1, y1, x2, y2) { const dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy; const t = L > 1e-6 ? clamp(((x - x1) * dx + (y - y1) * dy) / L, 0, 1) : 0; return hyp(x - x1 - dx * t, y - y1 - dy * t); }
 function touchBall(p) {
   const b = S.ball, T = p.team, rs = hyp(b.vx - p.vx, b.vy - p.vy, b.vz);
-  calm(b);
+  calm(b); if (b.no !== p) b.no = null;
   if (p.gk && inOwnBox(T, p.x, p.y)) { b.last = p; b.lastTeam = T.idx; keeperTouch(p, rs); return; }
   if (p.gk && S.phase === 'play' && b.z < 26) { gkClear(p); return; }
   if (b.z < 15) {
@@ -2776,13 +3027,17 @@ function aerial(p) {
   if (p.jz === 0 && b.z > 38) p.jvz = 210 * JUMP * (1 + ((p.headK ?? 1) - 1) * .3);
   let act = 'cushion';
   if (ctl) { if (S.now - p.headerAt < .5) act = p.headerKind; }
-  else {
+  else if (!(b.thr && b.intended === p)) {   // (a throw to him: he takes it down)
     const dG = hyp(oppGoalX(T) - p.x, CY - p.y);
     if (dG < 560 && Math.abs(p.y - CY) < BOX_W / 2 - 150) act = 'shot';
     else if (toA(T, p.x) < PW * .4) act = 'clear';
     else if (Math.random() < .4) act = 'pass';
   }
-  p.kickCD = .22; b.intended = null;
+  const mine = b.thr && b.intended === p, inn = b.y < CY ? 1 : -1; p.kickCD = .22; b.intended = null;
+  if (act === 'cushion' && mine) {   // a throw to him: he kills it, a touch away from the line, and it's his
+    const s = Math.abs(p.y - (inn > 0 ? 0 : PH)) < 130 ? 1 : 0; b.vx = p.vx * .55; b.vy = s ? inn * Math.max(26, p.vy * inn * .55) : p.vy * .55; b.vz = Math.min(0, b.vz * .3); p.kickCD = Math.sqrt(2 * Math.max(0, b.z - 10) / GRAV);   // (and lets it drop)
+    b.intended = p; b.intendedUntil = S.now + .9; b.arriveAt = S.now + .2; p.autoUntil = 0; b.thr = false; sfx('thud', .5); return;
+  }
   if (act === 'shot') {
     let gy = CY + rnd(-1, 1) * (GW / 2 - 14);
     if (ctl) { const iy = inputVec().y; if (Math.abs(iy) > .38) gy = CY + Math.sign(iy) * (GW / 2 - 14); }
@@ -3312,7 +3567,7 @@ function startOut(kind, ti, x, y) {
     face = Math.atan2(Math.sin(T.dir === 1 ? 0 : Math.PI) * 1 + (CY - by) / 1200, Math.cos(T.dir === 1 ? 0 : Math.PI));
     px = bx - Math.cos(face) * (PR + 5); py = by - Math.sin(face) * (PR + 5);
   } else {
-    for (const p of T.players) { if (p.gk) continue; const d = hyp(p.x - x, p.y - y); if (d < bd) { bd = d; tk = p; } }
+    for (const p of T.players) { if (p.gk) continue; const d = hyp(p.x - x, p.y - y) + (kind === 'throw' ? THR_TK[p.pos] || 0 : 0); if (d < bd) { bd = d; tk = p; } }
     if (kind === 'throw') { px = bx = x; py = by = y === 0 ? -7 : PH + 7; face = (y === 0 ? 1 : -1) * Math.PI / 2 + (y === 0 ? -1 : 1) * T.dir * .35; }
     else {
       bx = x === 0 ? 4 : PW - 4; by = y === 0 ? 4 : PH - 4;
@@ -3442,7 +3697,7 @@ function startRestart(kind, ti, x, y) {
     return;
   }
   let tk = null, bd = 1e9;
-  for (const p of T.players) { if (p.gk) continue; const d = hyp(p.x - x, p.y - y); if (d < bd) { bd = d; tk = p; } }
+  for (const p of T.players) { if (p.gk) continue; const d = hyp(p.x - x, p.y - y) + (kind === 'throw' ? THR_TK[p.pos] || 0 : 0); if (d < bd) { bd = d; tk = p; } }
   let px, py, face;
   if (kind === 'throw') {
     px = x; py = y === 0 ? -7 : PH + 7;
@@ -3510,6 +3765,8 @@ const vN = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l,
 const vD = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const POSE = {
   tackle: mk({ pit: .5, thR: 1.35, knR: .12, abR: .05, thL: -.55, knL: 1.4, abL: .12, aTR: -.5, aAR: .8, aKR: .3, aTL: .7, aAL: .9, aKL: .4, hPit: -.4 }),
+  // blocking a shot: one leg stretched out across it, down on the other, his arms tucked behind him
+  block: mk({ pit: .22, minZ: 0, rol: -.2, thR: .3, knR: .06, abR: .95, thL: .55, knL: 1.05, abL: .12, aTR: -.55, aAR: .3, aKR: .85, aTL: -.55, aAL: .3, aKL: .85, hPit: -.1 }),
   slide: mk({ pit: -1.2, minZ: 5.4, thR: 0, knR: .12, abR: .05, thL: .55, knL: 1.5, abL: .15, aTR: .5, aAR: 1.1, aKR: .3, aTL: .5, aAL: 1.1, aKL: .3, hPit: 1 }),
   down: mk({ pit: 1.45, minZ: 4.4, thR: .15, knR: .8, abR: .12, thL: -.1, knL: .2, abL: .2, aTR: 2.9, aAR: .9, aKR: .2, aTL: 2.9, aAL: .9, aKL: .2, hPit: -.5 }),
   up: mk({ pit: -1.45, minZ: 4.4, thR: .1, knR: .9, abR: .15, thL: -.05, knL: .2, abL: .2, aTR: .4, aAR: 1.2, aKR: .3, aTL: .4, aAL: 1.2, aKL: .3, hPit: .6 }),
@@ -4161,11 +4418,19 @@ function locoPoseKeeper(p) {
   P.hPit = -P.pit * .85;
   return P;
 }
+// the body's part in a skill: he drops the shoulder the wrong way, arms out for balance (only in what's drawn)
+function skillLayer(p, P) {
+  const K = S.ball.skl; if (!K || K.p !== p || K.k === 'go') return; let u = clamp(K.t / K.T, 0, 1), s = -K.s, w = Math.sin(Math.PI * Math.pow(u, .75));
+  if (K.k === 'rush') { const i = Math.floor(K.t / SK.over), v = K.t / SK.over - i; s *= i % 2 ? -1 : 1; w = Math.sin(Math.PI * v); const g = Math.min(1, K.t / .1, Math.max(0, K.T - K.t) / .1); P.knR += .28 * g; P.knL += .28 * g; P.thR += .16 * g; P.thL += .16 * g; P.pit += .1 * g; }
+  if (K.k === 'step' && K.big > .4) { const B = K.foot === 'R' ? 'L' : 'R', g = Math.min(.9, w * 1.7); P['kn' + B] = lerp(P['kn' + B], .3, g); P['th' + B] = lerp(P['th' + B], .05, g); }   // (up tall on the other leg)
+  w *= .6 + .4 * K.big; const lean = K.k === 'drag' ? .1 : K.k === 'cut' ? .18 : .2; P.rol += s * lean * w; P.pit += (K.k === 'drag' ? .16 : .07) * w; P.tw += s * .2 * w; P.aAR += .5 * w; P.aAL += .5 * w; P.aKR = lerp(P.aKR, .55, .6 * w); P.aKL = lerp(P.aKL, .55, .6 * w); P.hPit -= .06 * w;
+}
 // a pose for the other foot: the legs and arms swap sides and the lean goes the other way
 function mirrorPose(Q) {
   for (const [a, b] of [['thR', 'thL'], ['knR', 'knL'], ['abR', 'abL'], ['aTR', 'aTL'], ['aAR', 'aAL'], ['aKR', 'aKL']]) { const t = Q[a]; Q[a] = Q[b]; Q[b] = t; }
   Q.rol = -Q.rol; return Q;
 }
+POSE.blockL = mirrorPose(Object.assign({}, POSE.block));
 // the little kick of each dribbling touch: the foot flicks through the ball, more the harder he's knocking it on
 function dribLayer(p, P) {
   const D = S.ball.drib; if (!D || D.o !== p || p.holding || p.state !== 'run' || p.gk) return;
@@ -4265,7 +4530,7 @@ const LEGS = ['thR', 'thL', 'knR', 'knL', 'abR', 'abL', 'bob', 'rol', 'ptw', 'tw
 function poseOf(p, draw) {
   const P = locoPose(p), st = p.state, prog = p.stN > 0 ? 1 - p.stT / p.stN : 1;
   let act = p.plw || 0;   // (bending to the ball, his feet are planted: no stride)
-  if (!draw) dribLayer(p, P);   // (what's drawn puts his foot on the ball instead: visTick)
+  if (draw) skillLayer(p, P); else dribLayer(p, P);   // (what's drawn puts his foot on the ball instead: visTick)
   readyLayer(p, P, p.gw);
   if (p.pl && st === 'run') { const a = p.pl * Math.sign(Math.cos(p.yaw) || 1), k = Math.abs(a), B = a < 0 ? 'L' : 'R', O = a < 0 ? 'R' : 'L'; P.rol += a * .24; P['kn' + B] += .45 * k; P['th' + B] += .2 * k; P['kn' + O] -= .3 * k; P['ab' + O] += .25 * k; P['aA' + B] += .5 * k; P['aT' + B] += .25 * k; }   // (facing a penalty: his weight's on one side)
   if (p.gk) spreadLayer(p, P);
@@ -4280,7 +4545,7 @@ function poseOf(p, draw) {
   if (p.sw > .001) { const L = LEGS.map(k => P[k]), w = Math.min(1, p.mv * 5); blend(P, POSE.sad, p.sw); LEGS.forEach((k, i) => { P[k] = lerp(P[k], L[i], k[0] === 'a' && k[1] === 'T' ? w * .55 : w); }); }
   blend(P, POSE.stag, p.tw);
   if (!p.ru && !p.ln) blend(P, POSE.air, p.jw);
-  if (st === 'tackle') { const w = ease(prog / .3) * (1 - ease((prog - .7) / .3)); blend(P, POSE.tackle, w); act = w; }
+  if (st === 'tackle') { const bk = p.blT != null && S.now - p.blT < .5, w = ease(prog / (bk ? .15 : .3)) * (1 - ease((prog - .7) / .3)); blend(P, bk ? p.blS > 0 ? POSE.block : POSE.blockL : POSE.tackle, w); act = w; }
   else if (st === 'slide') { const w = ease(prog / .15); blend(P, POSE.slide, w); act = w; }
   else if ((st === 'hurt' || st === 'fallen' || st === 'getup' && p.gKind === 'fallen') && p.fl) { blend(P, fallPose(p), ease(p.fl.t / .1)); act = 1; }
   else if (st === 'getup' && p.gKind === 'slideF') { blend(P, keyPose(SLIDE_UP, prog * 1.05), 1); act = 1 - ease((prog - .7) / .3); }
@@ -7828,7 +8093,7 @@ function scr(x, y, z) { _p.set(x, z, y).project(GL.cam); return [(_p.x + 1) / 2 
 
 const ctlShown = () => (!S.demo && S.human >= 0 && S.teams[S.human] && ['kickoff', 'play', 'restart'].includes(S.phase)) ? S.teams[S.human].ctl : null;
 const pickShown = () => {
-  const c = ctlShown(); if (!c || S.phase === 'kickoff') return null;
+  const c = ctlShown(); if (!c) return null; if (S.phase === 'kickoff') return S.ko && S.ko.live && S.ko.team === S.human ? S.teams[S.human].passPick : null;
   const T = S.teams[S.human], R = S.restart;
   if (S.phase === 'restart') return R && R.team === T.idx ? T.passPick : null;
   return S.ball.owner === c ? T.passPick : null;
@@ -7841,7 +8106,8 @@ function render() {
     syncPlayers(); syncCard(); syncFinger(); syncShirt(); syncBall(); syncBump(); syncParts(); bbRender(); netRender();
     for (const f of GL.flags) f.piv.rotation.y = Math.sin(S.now * 6 + f.x) * .35;
     const rp = replayOn() || gsOn() || fsOn() || cam.pw > .4, c = rp ? null : ctlShown(); GL.ring.visible = !!c; if (c) GL.ring.position.set(c.x, .7, c.y);
-    const pk = rp ? null : pickShown(); GL.pring.visible = !!pk; if (pk) GL.pring.position.set(pk.x, .6, pk.y);
+    let pk = rp ? null : pickShown(); if (!pk && c && S.phase === 'play') { const HT = S.teams[S.human]; if (HT.lock && S.now - HT.lockT < .08 && S.ball.owner === HT.lock) pk = HT.lock; }   // (locked on to him)
+    GL.pring.visible = !!pk; if (pk) GL.pring.position.set(pk.x, .6, pk.y);
   }
   GL.r.render(GL.scene, GL.cam);
   const fp = fpOn(); if (fp) { syncGloves(); GL.r.autoClear = false; GL.r.clearDepth(); GL.r.render(GL.hs, GL.hc); GL.r.autoClear = true; }
@@ -8191,6 +8457,6 @@ function boot(data) {
 const HOT = window.claude && window.claude.hot;
 if (HOT && HOT.snapshot) HOT.snapshot(() => ({ len: S.lenSetting, diff: S.diff, cup: S.cup, cam: camMode, ctl: { preset: CTL.preset, custom: CTL.custom } }));
 if (HOT && HOT.ready) HOT.ready(d => boot(d || {})); else boot((HOT && HOT.data) || {});
-window.JL = { GM: GMP, gmStart, gkThrough, chipOn, chipShot, keeperMind, crowdSay, crowdSing, crowdWatch, crowdKit, crowdDetail, setCrowdMode, crowdLevel, crowdSlow, CSLOW, STAR, BAN, starSet, starOff, fsGo, fsShot, fsSkip, fsEnd, fsKickoff, fsOn, FANU, setFans: v => { fanMode = v; }, penP, setEye: v => { eyeMode = v; if (v === 'first') eyFetch(); }, EYHD, EYR, eyReact, eyP, LNM, DIVE, DUP, diveOnly: v => { diveO = v; }, RU, RUO, ruMake, ruAt, setRun: (v, tm = null) => { ruOnly = v; ruTm = tm; }, KACT, KSAD, KPRE, KCAM, CEL, HACT, HCAM, hStart, hPick, WACT, WCAM, WPRE, wCut, wPost, wPre, wHome, wOn, celSkip, pensWinner, runSpot, smartPass, throughSpot, passPace, TCH, touchMode, touchTick, inputVec, gloveDrag, CELS, CEL_ENDS, gsCel, gsSkip, goalScored, celNext, setGoals: v => { goalMode = v; }, netReset, endStart, ENDS, endPick, MD, CRW, crowdClip, crowdPlay, crowdMood, penNoise, audioOn, ac: () => AC, SAVE, fpOn, cam, penBegin, penTaker, PEN, PTR, penSolve, startPens, penWhy, WKA, REC, setReplay: v => { rpMode = v; }, SHARP, sharpTick, sharpness, sendOff, sanction, setBook: v => { bookMode = v; }, foul, freeSkip, startFall, refTick, keyPose, setFouls: v => { foulsOn = v; }, aimPick, FORMS, NETS, GH, GD, BR, frameHit, calm, humanShoot, BB, startOut, seqSkip, crowdTick, crowdEvent, CROWD, setCamMode, CAMS, camMode: () => camMode, camSet, S, TEAMS, DT, PW, PH, CY, GW, KD, SKILL, keeperParts, diveHips, makeTeam, takeShot, shootAt, aimShot, simFlight, startWind, statsFor, setupKickoff, startRestart, pickTarget, rollKick, rollTime, arriveSpeed, homePos, humanPass, humanThrough, passTo, interceptFor, cam, cv, ctx, PAL, FIG, body, poseOf, rigOf, setSt, knockDown, startSlide, startTackle, startDive, kick, placePlayer, KB: () => KB, CTL, keys, pressed, released, step, startMatch, startDemo, startPens, beginMatch, beginPens, startCup, cupMyMatch, showCup, render, camTick, GL, CAM3, scr, placeCam, openPick, quitToMenu,
+window.JL = { GM: GMP, gmStart, gkThrough, chipOn, chipShot, keeperMind, blockTick, blocking, lockOn, inDanger, crowdSay, crowdSing, crowdWatch, crowdKit, crowdDetail, setCrowdMode, crowdLevel, crowdSlow, CSLOW, STAR, BAN, starSet, starOff, fsGo, fsShot, fsSkip, fsEnd, fsKickoff, fsOn, FANU, setFans: v => { fanMode = v; }, penP, setEye: v => { eyeMode = v; if (v === 'first') eyFetch(); }, EYHD, EYR, eyReact, eyP, LNM, DIVE, DUP, diveOnly: v => { diveO = v; }, RU, RUO, ruMake, ruAt, setRun: (v, tm = null) => { ruOnly = v; ruTm = tm; }, KACT, KSAD, KPRE, KCAM, CEL, HACT, HCAM, hStart, hPick, WACT, WCAM, WPRE, wCut, wPost, wPre, wHome, wOn, celSkip, pensWinner, runSpot, smartPass, throughSpot, passPace, TCH, touchMode, touchTick, inputVec, gloveDrag, CELS, CEL_ENDS, gsCel, gsSkip, goalScored, celNext, setGoals: v => { goalMode = v; }, netReset, endStart, ENDS, endPick, MD, CRW, crowdClip, crowdPlay, crowdMood, penNoise, audioOn, ac: () => AC, SAVE, fpOn, cam, penBegin, penTaker, PEN, PTR, penSolve, startPens, penWhy, WKA, REC, setReplay: v => { rpMode = v; }, SHARP, sharpTick, sharpness, sendOff, sanction, setBook: v => { bookMode = v; }, foul, freeSkip, startFall, refTick, keyPose, setFouls: v => { foulsOn = v; }, aimPick, FORMS, NETS, GH, GD, BR, frameHit, calm, humanShoot, BB, startOut, seqSkip, crowdTick, crowdEvent, CROWD, setCamMode, CAMS, camMode: () => camMode, camSet, S, TEAMS, DT, PW, PH, CY, GW, KD, SKILL, keeperParts, diveHips, makeTeam, takeShot, shootAt, aimShot, simFlight, startWind, statsFor, setupKickoff, startRestart, pickTarget, rollKick, rollTime, arriveSpeed, homePos, humanPass, humanThrough, passTo, interceptFor, cam, cv, ctx, PAL, FIG, body, poseOf, rigOf, setSt, knockDown, startSlide, startTackle, startDive, kick, placePlayer, KB: () => KB, CTL, keys, pressed, released, step, startMatch, startDemo, startPens, beginMatch, beginPens, startCup, cupMyMatch, showCup, render, camTick, GL, CAM3, scr, placeCam, openPick, quitToMenu,
   sim(sec) { const n = Math.round(sec / DT); for (let i = 0; i < n; i++) step(DT); } };
 })();
