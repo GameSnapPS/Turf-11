@@ -17,19 +17,22 @@ const poisson = l => { const L = Math.exp(-l); let k = 0, p = 1; do { k++; p *= 
 const hexRgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
 const colorDist = (a, b) => { const A = hexRgb(a), B = hexRgb(b); return hyp(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
 
-// ---------- palette: the only colours used anywhere ----------
+// ---------- palette: the only colours used for the pitch, the ground and the screens (look.css has the same ones; the names are from the first look) ----------
 const PAL = {
-  inkDark: '#181A1F',        // --ink-dark: outlines, type, shadows, UI borders
-  paperCream: '#F4EFE2',     // --paper-cream: pitch lines, posts, ball, cards, light text
-  turfBase: '#2E8B57',       // --turf-base: main grass
-  turfStripe: '#257347',     // --turf-stripe: mowed stripes
-  turfShadow: '#1B4D32',     // --turf-shadow: ground contact shadows
-  kitVermilion: '#E04836',   // --kit-vermilion: kits, shoot/kick indicators
-  kitCobalt: '#2B5B84',      // --kit-cobalt: kits, secondary buttons
-  ochreGold: '#E5A93C',      // --ochre-gold: main buttons, trophy, active selection
-  terracottaWarm: '#C86D51', // --terracotta-warm: skin, brick trim
-  slateMist: '#8FA3B0'       // --slate-mist: crowd, nets, disabled states
+  inkDark: '#1B3A66',        // navy: letters, outlines, the bars along the bottom
+  paperCream: '#FFFFFF',     // white: pitch lines, posts, ball, buttons, light letters
+  turfBase: '#56A84B',       // the grass
+  turfStripe: '#4B9A43',     // its mowed stripes
+  turfShadow: '#2F6E37',     // the ground round the pitch, the seats, flying bits of grass
+  kitVermilion: '#E04836',   // red: red cards, a miss, too much power
+  kitCobalt: '#2B5B84',      // deep blue: some of the fans
+  ochreGold: '#FFD338',      // yellow: you, and whatever's picked
+  terracottaWarm: '#2C66A8', // blue: the walls, a button under the mouse
+  slateMist: '#A9BAC4',      // pale blue-grey: concrete, nets, what you can't press
+  sky: '#9FD6F0'
 };
+// people and kits keep their own colours, whatever the screens look like
+const KIT = { ink: '#23262E', white: '#FFFFFF', green: '#1B4D32', mid: '#257347', grass: '#2E8B57', red: '#E04836', blue: '#2B5B84', gold: '#F2B632', slate: '#8FA3B0', clay: '#C86D51', blond: '#D9A441' };
 
 // ---------- the world (1 unit is roughly 3.5cm, so this is a full-size 104 x 67 m pitch) ----------
 const PW = 2970, PH = 1920, CX = PW / 2, CY = PH / 2;
@@ -73,7 +76,7 @@ const SKILL = {
 
 // kits: [shirt, shorts, socks, trim, pattern]  pattern 0 plain, 1 stripes, 2 hoops, 3 checks, 4 sash, 5 halves
 const TEAMS = (() => {
-  const ink = PAL.inkDark, cream = PAL.paperCream, green = PAL.turfShadow, red = PAL.kitVermilion, blue = PAL.kitCobalt, gold = PAL.ochreGold, slate = PAL.slateMist;
+  const { ink, white: cream, green, red, blue, gold, slate } = KIT;
   return [
     { c: 'ENG', n: 'England',     r: 4, h: [cream, blue, cream, red, 0],    a: [red, cream, red, cream, 0],     gk: gold },
     { c: 'SCO', n: 'Scotland',    r: 3, h: [blue, cream, blue, cream, 0],   a: [gold, blue, gold, blue, 0],     gk: slate },
@@ -98,10 +101,10 @@ const TEAMS = (() => {
 // every squad in squads.js is a team: the ones above take their kits and stars from it, the rest are added after them
 (() => {
   const Q = window.TURF_SQUADS && TURF_SQUADS.T; if (!Q) return;
-  const C = { Black: PAL.inkDark, Cream: PAL.paperCream, Grass: PAL.turfBase, Green: PAL.turfStripe, 'Dark green': PAL.turfShadow, Red: PAL.kitVermilion, Blue: PAL.kitCobalt, Gold: PAL.ochreGold, Clay: PAL.terracottaWarm, Slate: PAL.slateMist };
+  const C = { Black: KIT.ink, Cream: KIT.white, Grass: KIT.grass, Green: KIT.mid, 'Dark green': KIT.green, Red: KIT.red, Blue: KIT.blue, Gold: KIT.gold, Clay: KIT.clay, Slate: KIT.slate };
   const P = ['Plain', 'Stripes', 'Hoops', 'Checks', 'Sash', 'Halves'], kit = k => k.map((c, i) => i < 4 ? C[c] || PAL.paperCream : Math.max(0, P.indexOf(c)));
   for (const c of Object.keys(Q).sort((a, b) => String(Q[a].n).localeCompare(String(Q[b].n)))) {
-    const q = Q[c], t = { c, n: String(q.n), r: clamp(Math.round(+q.r) || 3, 1, 5), h: kit(q.h), a: kit(q.a), gk: C[q.gk] || PAL.ochreGold }, old = TEAMS.find(o => o.c === c);
+    const q = Q[c], t = { c, n: String(q.n), r: clamp(Math.round(+q.r) || 3, 1, 5), h: kit(q.h), a: kit(q.a), gk: C[q.gk] || KIT.gold }, old = TEAMS.find(o => o.c === c);
     if (old) Object.assign(old, t); else TEAMS.push(t);
   }
 })();
@@ -147,12 +150,12 @@ const PEN_ORDER = ['ST', 'CM', 'WM', 'CB', 'FB', 'GK'];
 const POS_SPD = { GK: .95, CB: .96, FB: 1.02, CM: .99, WM: 1.03, ST: 1.01 };
 // where the attacking team stands for its corners: [distance up the pitch, offset across from the middle; minus is the near post side]
 const CORNER_SLOTS = [[PW - 110, -70], [PW - 150, 45], [PW - 235, -15], [PW - 300, 95], [PW - 290, -125], [PW - BOX_D - 70, 10]];
-// skin tones (outside the 10-colour palette, agreed with Lysander): light to deep, picked from the reference sheet
+// skin tones (people have their own colours): light to deep, picked from the reference sheet
 const SKINS = ['#D9A07A', '#C08A5C', '#A86E4A', '#8A5A3C', '#6E4530', '#563626'];
-const HAIRS = [PAL.inkDark, PAL.inkDark, PAL.inkDark, PAL.inkDark, PAL.ochreGold, PAL.ochreGold];
+const HAIRS = [KIT.ink, KIT.ink, '#3B2A1E', '#3B2A1E', KIT.blond, '#C98B3A'];
 // how a player from squads.js looks: skin 1 (palest) to 8 (darkest), hair colours, and which shape each hairstyle is drawn with (-1 none, 0 to 2 the caps in model.js, 3 up HAIRSHAPE)
 const TONES = ['#F0CDB2', '#E5B692', ...SKINS];
-const HCOLS = { 'Black': PAL.inkDark, 'Dark brown': SKINS[5], 'Light brown': SKINS[3], 'Blonde': PAL.ochreGold, 'Ginger': PAL.terracottaWarm, 'Grey': PAL.slateMist, 'Bleached': PAL.paperCream };
+const HCOLS = { 'Black': KIT.ink, 'Dark brown': SKINS[5], 'Light brown': SKINS[3], 'Blonde': KIT.blond, 'Ginger': KIT.clay, 'Grey': KIT.slate, 'Bleached': '#F4EFE2' };
 const HAIRDO = { 'Bald': -1, 'Crop': 0, 'Side part': 0, 'Slick back': 0, 'Short curls': 2, 'Twists': 2, 'Buzz cut': 3, 'Shaved': 3, 'Cornrows': 3, 'Fade': 4, 'Curly top fade': 5, 'Quiff': 6, 'Messy medium': 7, 'Curtains': 7, 'Long': 8, 'Small afro': 9, 'Big afro': 10, 'High top': 11, 'Mohawk': 12, 'Long dreads': 13, 'Top knot': 14, 'Man bun': 15, 'Ponytail': 16, 'Receding': 17 };
 function lookLike(p, e) {
   if (TONES[e.skin - 1]) p.skin = TONES[e.skin - 1];
@@ -184,9 +187,9 @@ const PRESETS = {
   arrows: { up: ['ArrowUp', null], down: ['ArrowDown', null], left: ['ArrowLeft', null], right: ['ArrowRight', null], pass: ['KeyS', null], shoot: ['KeyD', null], sprint: ['KeyE', 'KeyF'] }   // (not Shift: tapping it brings up Windows' Sticky Keys)
 };
 const PRESET_TEXT = {
-  classic: 'WASD or the arrows to move, with the actions under your right hand: M pass, J shoot (tap twice for a power shot). Without the ball, push a direction to get the player who can run at the ball that way. Tap P or O to sprint: the faster you tap, the faster you go.',
-  arrows: 'The arrows to move, with the actions under your left hand: S pass, D shoot (tap twice for a power shot). Without the ball, push a direction to get the player who can run at the ball that way. Tap E or F to sprint: the faster you tap, the faster you go.',
-  custom: 'Your own keys. Click any key to change it.'
+  classic: 'Click any key to change it. Tap shoot twice for a power shot. The faster you tap sprint, the faster you run. Without the ball, push a direction to get the player who can run at it that way.',
+  arrows: 'Click any key to change it. Tap shoot twice for a power shot. The faster you tap sprint, the faster you run. Without the ball, push a direction to get the player who can run at it that way.',
+  custom: 'Your own keys. Click any key to change it. Esc (pause) and H (hide the tips) always stay the same.'
 };
 const CTL = { preset: 'classic', custom: null };
 let KB = {}, GAME_KEYS = new Set(), capture = null;
@@ -580,9 +583,9 @@ function startMatch(a, b, opt) {
 }
 function fixKeeperKits() {
   for (const T of S.teams) {
-    const O = S.teams[1 - T.idx], opts = [T.d.gk, PAL.ochreGold, PAL.slateMist, PAL.inkDark, PAL.kitVermilion, PAL.kitCobalt, PAL.paperCream];
+    const O = S.teams[1 - T.idx], opts = [T.d.gk, KIT.gold, KIT.slate, KIT.ink, KIT.red, KIT.blue, KIT.white];
     let best = opts[0], bs = -1;
-    for (const c of opts) { const s = Math.min(colorDist(c, O.kit.shirt), colorDist(c, T.kit.shirt), colorDist(c, O.kit.gk || PAL.inkDark)); if (s > 150 && c === opts[0]) { best = c; break; } if (s > bs) { bs = s; best = c; } }
+    for (const c of opts) { const s = Math.min(colorDist(c, O.kit.shirt), colorDist(c, T.kit.shirt), colorDist(c, O.kit.gk || KIT.ink)); if (s > 150 && c === opts[0]) { best = c; break; } if (s > bs) { bs = s; best = c; } }
     T.kit.gk = best;
   }
 }
@@ -3349,9 +3352,9 @@ function actLayer(p, P) {
 // random numbers, so a match goes exactly the way it would without him. He keeps up with play a little behind it and to the inside.
 function makeRef() {
   const seed = (S.teams[0].ti * 31 + S.teams[1].ti * 7 + 5) >>> 0, rng = seeded(seed); rng(); rng();
-  const T = { idx: -1, dir: 1, sk: SKILL.team, players: [], d: { c: 'REF', gk: PAL.inkDark }, kit: { shirt: PAL.inkDark, shorts: PAL.inkDark, socks: PAL.inkDark, trim: PAL.paperCream, pat: 0, gk: PAL.inkDark } };
+  const T = { idx: -1, dir: 1, sk: SKILL.team, players: [], d: { c: 'REF', gk: KIT.ink }, kit: { shirt: KIT.ink, shorts: KIT.ink, socks: KIT.ink, trim: KIT.white, pat: 0, gk: KIT.ink } };
   const W = makePlayer(T, 99, { r: 'REF', p: 'REF', n: '', x: 0, y: 0 }, rng, 1);
-  W.ref = true; W.st = { foot: 'R', ht: 1.82, wf: 3 }; W.hair = PAL.inkDark; W.blink = 1e9; W.fl = W.re = W.pnt = null; W.limp = W.yo = 0; W.go = false;
+  W.ref = true; W.st = { foot: 'R', ht: 1.82, wf: 3 }; W.hair = KIT.ink; W.blink = 1e9; W.fl = W.re = W.pnt = null; W.limp = W.yo = 0; W.go = false;
   return W;
 }
 function placeRef(x, y, f) { const W = S.ref; if (W) { placePlayer(W, x, y, f); W.pnt = null; W.go = false; } }
@@ -6006,7 +6009,7 @@ const SHM = matchMedia('(pointer: coarse)').matches ? 1024 : 2048;   // (shadows
 function build3D() {
   const r = GL.r = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!window.__test });
   r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
-  const sc = GL.scene = new THREE.Scene(); sc.background = new THREE.Color(PAL.inkDark);
+  const sc = GL.scene = new THREE.Scene(); sc.background = new THREE.Color(PAL.sky);
   GL.cam = new THREE.PerspectiveCamera(CAM3.fov, W / H, 20, 7000);
   sc.add(new THREE.HemisphereLight(PAL.paperCream, PAL.turfBase, 1.9));
   const sun = GL.sun = new THREE.DirectionalLight(PAL.paperCream, 1.9);
@@ -6020,7 +6023,7 @@ function build3D() {
   buildGround(); buildLines(); buildGoal(0, 1); buildGoal(PW, -1); buildFlags(); buildBoards(); buildStadium();
   GL.ball = makeBall(); sc.add(GL.ball); buildBallBoys();
   buildRing(); buildParts();
-  mergeStatic();
+  mergeStatic(); paintTitle();
 }
 function redraw3D() { for (const f of GL.redraw) f(); for (const md of GL.models.values()) { md.st.draw(); md.st.t.needsUpdate = true; } }
 
@@ -6033,6 +6036,7 @@ function buildGround() {
   gplane(-900, -900, PW + 900, PH + 900, mat(PAL.turfShadow, 'l'), -.4);
   gplane(-120, -100, PW + 120, PH + 100, mat(PAL.turfStripe, 'l'), -.2);
   const sw = PW / 20; for (let i = 0; i < 20; i++) gplane(i * sw, -100, i * sw + sw, PH + 100, mat(i % 2 ? PAL.turfBase : PAL.turfStripe, 'l'), 0);
+  for (let i = 0; i < 20; i++) gplane(i * sw, PH + 100, i * sw + sw, PH + 1500, mat(i % 2 ? PAL.turfBase : PAL.turfStripe, 'l'), 0).layers.set(2);   // (more of it for the title on an upright phone, see placeCam)
 }
 function buildLines() {
   const m = mat(PAL.paperCream, 'l'), lw = 3, h = .35;
@@ -6074,7 +6078,7 @@ function buildGoal(gx, d) {
   shade.rotation.x = -Math.PI / 2; shade.position.set((gx + bx) / 2, .5, CY); GL.scene.add(shade);
 }
 function buildFlags() {
-  const fm = new THREE.MeshStandardMaterial({ color: PAL.kitVermilion, roughness: .8, side: THREE.DoubleSide });
+  const fm = new THREE.MeshStandardMaterial({ color: PAL.ochreGold, roughness: .8, side: THREE.DoubleSide });
   for (const [x, y] of [[0, 0], [PW, 0], [0, PH], [PW, PH]]) {
     tube([x, y, 0], [x, y, 42], .8, mat(PAL.paperCream), 8);
     const piv = new THREE.Group(); piv.position.set(x, 37.5, y);
@@ -6082,13 +6086,13 @@ function buildFlags() {
     GL.scene.add(piv); GL.flags.push({ piv, x });
   }
 }
-const ADS = ['TURF SEVENS', 'FULL TIME', 'GOLDEN BOOT', 'KICK OFF', 'PITCH & CO', 'NET GAIN'];
-const ADC = [PAL.paperCream, PAL.ochreGold, PAL.paperCream, PAL.slateMist, PAL.kitVermilion, PAL.paperCream];
+const ADS = ['TURF 11', 'KICK OFF', 'FRESH CUT', 'TURF 11', 'FULL TIME', 'MIND THE GRASS'];
+const ADC = [[PAL.inkDark, PAL.ochreGold], [PAL.ochreGold, PAL.inkDark], [PAL.inkDark, PAL.paperCream], [PAL.paperCream, PAL.inkDark], [PAL.ochreGold, PAL.inkDark], [PAL.inkDark, PAL.ochreGold]];   // (board, letters)
 function buildBoards() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 384;
-  const draw = () => { const g = c.getContext('2d'); g.fillStyle = PAL.inkDark; g.fillRect(0, 0, 512, 384); g.font = '900 40px Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; ADS.forEach((t, i) => { g.fillStyle = ADC[i]; g.fillText(t, 256, i * 64 + 35); }); };
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 768;
+  const draw = () => { const g = c.getContext('2d'); g.font = '112px "Turf 11", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; ADS.forEach((t, i) => { g.fillStyle = ADC[i][0]; g.fillRect(0, i * 128, 1024, 128); g.fillStyle = ADC[i][1]; g.fillText(t, 512, i * 128 + 103, 960); }); };
   draw(); const tex = texOf(c); GL.redraw.push(() => { draw(); tex.needsUpdate = true; });
-  const adMat = new THREE.MeshStandardMaterial({ map: tex, roughness: .7, metalness: 0 }), ink = mat(PAL.inkDark);
+  const adMat = new THREE.MeshBasicMaterial({ map: tex }), ink = mat(PAL.inkDark), t0 = GL.scene.children.length;
   const face = (k, x, y, rotY) => {
     const g = new THREE.PlaneGeometry(128, 16), uv = g.attributes.uv, v0 = 1 - (k % 6 + 1) / 6, v1 = 1 - (k % 6) / 6;
     for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) > .5 ? v1 : v0);
@@ -6103,13 +6107,14 @@ function buildBoards() {
     box(2.4, 128, -104, y + 64); face(i + 1, -102.7, y + 64, Math.PI / 2);
     box(2.4, 128, PW + 104, y + 64); face(i + 4, PW + 102.7, y + 64, -Math.PI / 2);
   }
+  for (const o of GL.scene.children.slice(t0)) if (o.position.z > PH + 70) o.layers.set(1);
 }
 // merge static meshes that share a material into one mesh each (far fewer draw calls)
 function mergeStatic() {
   const groups = new Map();
   for (const o of GL.scene.children.slice()) {
     if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material) || o.userData.dyn) continue;
-    const key = o.material.uuid + '|' + o.castShadow + '|' + o.receiveShadow;
+    const key = o.material.uuid + '|' + o.castShadow + '|' + o.receiveShadow + '|' + o.layers.mask;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(o);
   }
@@ -6121,7 +6126,7 @@ function mergeStatic() {
     let at = 0;
     for (const g of parts) { pos.set(g.attributes.position.array, at * 3); nrm.set(g.attributes.normal.array, at * 3); if (g.attributes.uv) uv.set(g.attributes.uv.array, at * 2); at += g.attributes.position.count; g.dispose(); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    const m = new THREE.Mesh(geo, list[0].material); m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow;
+    const m = new THREE.Mesh(geo, list[0].material); m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow; m.layers.mask = list[0].layers.mask;
     for (const o of list) GL.scene.remove(o);
     GL.scene.add(m);
   }
@@ -6132,7 +6137,7 @@ const TER = { D: 22, H: 14, h0: 16, seat: 17 };
 // the stands: along x (the two sides) or along y (the two ends); front edge, which way is back, extent, rows, roof
 const STANDS = [
   { ax: 'x', front: -118, sg: -1, a0: -392, a1: PW + 392, rows: 13, roof: true, cls: 'side' },
-  { ax: 'x', front: PH + 118, sg: 1, a0: -392, a1: PW + 392, rows: 8, roof: false, cls: 'side' },   // the camera side: lower, no roof
+  { ax: 'x', front: PH + 118, sg: 1, a0: -392, a1: PW + 392, rows: 8, roof: false, cls: 'side', near: true },   // the camera side: lower, no roof
   { ax: 'y', front: -130, sg: -1, a0: -114, a1: PH + 114, rows: 12, roof: true, cls: 'endL' },
   { ax: 'y', front: PW + 130, sg: 1, a0: -114, a1: PH + 114, rows: 12, roof: true, cls: 'endR' }
 ];
@@ -6194,7 +6199,7 @@ function buildStadium() {
   const { D, H, h0 } = TER, rng = seeded(23), G = FANG();
   const legC = [PAL.inkDark, PAL.inkDark, PAL.inkDark, PAL.slateMist, PAL.kitCobalt], C3 = new THREE.Color();
   for (const st of STANDS) {
-    const N = st.rows, depth = N * D, top = h0 + (N - 1) * H, len = st.a1 - st.a0;
+    const t0 = GL.scene.children.length, N = st.rows, depth = N * D, top = h0 + (N - 1) * H, len = st.a1 - st.a0;
     // aisles: a stairway every 26 seats
     const aisles = []; for (let a = st.a0 + 230; a < st.a1 - 120; a += 26 * TER.seat + 14) aisles.push(a);
     const inAisle = a => aisles.some(x => Math.abs(a - x) < 11);
@@ -6234,7 +6239,7 @@ function buildStadium() {
     // drawn in chunks along the stand so whole blocks off screen are skipped, and far blocks drop their arms and hair
     const face = Math.atan2(st.ax === 'x' ? 0 : -st.sg, st.ax === 'x' ? -st.sg : 0), nCh = Math.max(1, Math.round(len / 760));
     const ONE = new THREE.Color(1, 1, 1);   // (a neutral multiplier: each fan's own palette colour comes from its instance colour)
-    const parts = { torso: fanMat(ONE, 0, 1), legs: fanMat(ONE, 0, 1), head: fanMat(PAL.terracottaWarm, 0, 0), hair: fanMat(ONE, 0, 1), armL: fanMat(ONE, -1, 1), armR: fanMat(ONE, 1, 1) };
+    const parts = { torso: fanMat(ONE, 0, 1), legs: fanMat(ONE, 0, 1), head: fanMat(KIT.clay, 0, 0), hair: fanMat(ONE, 0, 1), armL: fanMat(ONE, -1, 1), armR: fanMat(ONE, 1, 1) };
     for (let c = 0; c < nCh; c++) {
       const lo = st.a0 + len * c / nCh, hi = st.a0 + len * (c + 1) / nCh, ch = fans.filter(f => f.a >= lo && f.a < hi), n = ch.length;
       if (!n) continue;
@@ -6254,6 +6259,7 @@ function buildStadium() {
       const [cx, cy] = stPt(st, (lo + hi) / 2, depth / 2);
       CROWD.stands.push({ st, fans: ch, info, meshes, c: new THREE.Vector3(cx, 90, cy) });
     }
+    if (st.near) for (const o of GL.scene.children.slice(t0)) o.layers.set(1);
   }
   // floodlight towers in the four corners
   for (const [x, y] of [[-470, -480], [PW + 470, -480], [-470, PH + 360], [PW + 470, PH + 360]]) {
@@ -6404,8 +6410,8 @@ function buildBallBoys() {
   const P = BB.parts = {
     thighL: [legs(7.5, 4.2), ink], thighR: [legs(7.5, 4.2), ink], shinL: [legs(7.5, 3.8), ink], shinR: [legs(7.5, 3.8), ink],
     torso: [(() => { const g = new THREE.BoxGeometry(10.5, 13, 6.5); g.translate(0, 6.5, 0); return g; })(), PAL.ochreGold],
-    head: [(() => { const g = new THREE.SphereGeometry(4.1, 8, 6); g.translate(0, 4.4, .3); return g; })(), PAL.terracottaWarm],
-    hair: [(() => { const g = new THREE.SphereGeometry(4.4, 8, 4, 0, TAU, 0, Math.PI * .55); g.translate(0, 4.9, -.4); return g; })(), PAL.inkDark],
+    head: [(() => { const g = new THREE.SphereGeometry(4.1, 8, 6); g.translate(0, 4.4, .3); return g; })(), KIT.clay],
+    hair: [(() => { const g = new THREE.SphereGeometry(4.4, 8, 4, 0, TAU, 0, Math.PI * .55); g.translate(0, 4.9, -.4); return g; })(), KIT.ink],
     armL: [legs(11.5, 3.2), ink], armR: [legs(11.5, 3.2), ink]
   };
   for (const k in P) { const im = new THREE.InstancedMesh(P[k][0], mat(P[k][1], 'l'), BB_POSTS.length); im.castShadow = true; im.userData.dyn = true; im.frustumCulled = false; GL.scene.add(im); P[k] = im; }
@@ -6542,10 +6548,10 @@ function shirtTex(p) {
       else if (k.pat === 4) { g.lineWidth = 40; for (const o of [0, w, -w]) { g.beginPath(); g.moveTo(.15 * w + o, -10); g.lineTo(-.15 * w + o, h + 10); g.stroke(); } }
       else if (k.pat === 5) g.fillRect(0, 0, w / 2, h);
     }
-    g.font = '900 64px Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.font = '66px "Turf 11", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     g.lineWidth = 10; g.strokeStyle = base; g.strokeText(p.num, w / 2, h * .42);
     g.fillStyle = trim; g.fillText(p.num, w / 2, h * .42);
-    if (p.name) { const t = p.name.toUpperCase(); g.font = '900 17px Nunito, sans-serif'; g.lineWidth = 6; g.strokeText(t, w / 2, 13, 104); g.fillText(t, w / 2, 13, 104); }
+    if (p.name) { const t = p.name.toUpperCase(); g.font = '18px "Turf 11", sans-serif'; g.lineWidth = 6; g.strokeText(t, w / 2, 13, 104); g.fillText(t, w / 2, 13, 104); }
     // the badge: a small triangle on the left of the chest
     const bx = w * .1; g.fillStyle = gk ? PAL.paperCream : trim;
     g.beginPath(); g.moveTo(bx - 7, 25); g.lineTo(bx + 7, 25); g.lineTo(bx, 37); g.closePath(); g.fill();
@@ -6832,18 +6838,38 @@ function camTick(dt) {
 // how much closer it comes for a foul (nothing for a view that's already close)
 const fkZoom = () => clamp(1 - 400 * Math.tan(17 * Math.PI / 180) / Math.tan(CAM3.fov * Math.PI / 360) / (cam.d || camDist()), 0, .85);
 function placeCam() {
-  if (gsOn() && goalCam()) return;
+  GL.cam.layers.mask = TITLE.on && H > W ? 5 : 3;   // layer 1: the stand and boards on the camera's side. Layer 2: grass in their place, for the title on an upright phone
+  if (!TITLE.on && gsOn() && goalCam()) return;
   const pv = penView(); if (pv === 1) { penCam(cam.pP); const E = cam.pP.end || cam.pP.cut && cam.pP.cut.on && cam.pP.cut; if (E) _a.set(E.at[0], 0, E.at[1]); else _a.set(pX(cam.pP, PW - 200), 0, CY); placeSun(); return; }
-  const F = cam.fix, w = F ? 0 : ease(cam.cw || 0), Dc = 225 * Math.tan(17 * Math.PI / 180) / Math.tan(CAM3.fov * Math.PI / 360) * (cam.cp && cam.cp.d || 225) / 225;
+  const F = cam.fix || titleView(), fv = F && F.fov || CAM3.fov, w = F ? 0 : ease(cam.cw || 0), Dc = 225 * Math.tan(17 * Math.PI / 180) / Math.tan(CAM3.fov * Math.PI / 360) * (cam.cp && cam.cp.d || 225) / 225;
   const rq = F ? null : replayOn(), D = F ? F.d : rq ? rq.D * Math.tan(17 * Math.PI / 180) / Math.tan(CAM3.fov * Math.PI / 360) : lerp((cam.d || camDist()) * (cam.zf || 1) * (1 - fkZoom() * ease(cam.fk || 0)), Dc, w), el = F ? F.el : rq ? .13 : lerp(lerp(CAM3.el, .4, ease(cam.fk || 0)), .27, w), rp = rq, x = F ? F.x : rp ? rp.x : cam.x, y = F ? F.y : rp ? rp.y : cam.y;
   const yaw = rp ? rp.yaw : w && cam.cp ? cam.cp.yaw * w : 0, lz = F ? 0 : rp ? 20 : lerp(16 * ease(cam.fk || 0), 22 + (cam.cp && cam.cp.up || 0), w);
   const sx = cam.shake ? rnd(-1, 1) * cam.shake * 1.4 : 0, sy = cam.shake ? rnd(-1, 1) * cam.shake * 1.4 : 0;
   if (GL.cam.near !== 20) { GL.cam.near = 20; GL.cam.updateProjectionMatrix(); }
-  if (Math.abs(GL.cam.fov - CAM3.fov) > .001) { GL.cam.fov = CAM3.fov; GL.cam.updateProjectionMatrix(); }
+  if (Math.abs(GL.cam.fov - fv) > .001) { GL.cam.fov = fv; GL.cam.updateProjectionMatrix(); }
   GL.cam.position.set(x + sx + Math.sin(yaw) * D * Math.cos(el), lz + D * Math.sin(el), y + Math.cos(yaw) * D * Math.cos(el) + sy);
   GL.cam.lookAt(x + sx * .5, lz, y + sy * .5);
   if (pv > 0) { const c = GL.cam, k = ease(pv), p0 = c.position.clone(), q0 = c.quaternion.clone(), f0 = c.fov; penCam(cam.pP); c.position.lerpVectors(p0, c.position.clone(), k); c.quaternion.copy(q0.slerp(c.quaternion.clone(), k)); c.fov = lerp(f0, c.fov, k); c.updateProjectionMatrix(); }
   _a.set(pv > 0 ? lerp(x, pX(cam.pP, PW - 200), pv) : x, 0, pv > 0 ? lerp(y, CY, pv) : y); placeSun();
+}
+// ----- the title: TURF 11 painted on the pitch, with a match going on over it. The view keeps it clear of the buttons on any shape of screen -----
+const TITLE = { on: false, v: null, key: '', x: CX - 528, y: CY + 90, k: 2.26 };
+function paintTitle() {
+  const v = p => p.map(([a, b]) => new THREE.Vector2(a * TITLE.k, b * TITLE.k * 2.85));   // (stretched, like road markings, so it reads from the stand)
+  const parts = window.TURF_LOOK.NAME.parts.map(([o, ...holes]) => { const s = new THREE.Shape(v(o)); for (const h of holes) s.holes.push(new THREE.Path(v(h))); return s; });
+  const m = GL.title = new THREE.Mesh(new THREE.ShapeGeometry(parts), mat(PAL.paperCream, 'l'));
+  m.rotation.x = -Math.PI / 2; m.position.set(TITLE.x, .3, TITLE.y); m.receiveShadow = true; m.visible = false; GL.scene.add(m);
+}
+function titleOn(on) { TITLE.on = on; TITLE.key = ''; if (GL.title) GL.title.visible = on; }
+function titleView() {
+  if (!TITLE.on || !GL.title) return null;
+  const key = [W, H, TCH.on].join(); if (key === TITLE.key) return TITLE.v;
+  const r = document.querySelector('.blades').getBoundingClientRect(), up = H > W, el = up ? .6 : .37, t = Math.tan(17 * Math.PI / 180), sn = Math.sin(el), cs = Math.cos(el);
+  // where the foot of the name goes: its two ends and its height, from -1 to 1 across and up the screen
+  const a = up ? -.95 : -1.05, b = up ? .97 : (r.left - W * .075) / W * 2 - 1, n = up ? 1 - (r.top - 18) / H * 2 : -.26;
+  const q = n * t / (n * t * cs - sn), dp = 1 - q * cs, d = TITLE.k * window.TURF_LOOK.NAME.w / ((b - a) * t * W / H * dp);
+  TITLE.key = key; GL.title.scale.y = up ? 1.7 : 1;
+  return TITLE.v = { x: TITLE.x - a * t * W / H * d * dp, y: TITLE.y - q * d, d, el, fov: 34 };
 }
 function placeSun() {
   if (GL.sun && GL.sunR) {
@@ -6909,7 +6935,7 @@ function drawArrow() {
   // his name above the marker (not while the power bar's there)
   if (c && c.rig && c.name && !c.charge) {
     const hc = c.rig.hc, [x, y] = scr(hc[0], hc[1], hc[2] + 16), s = clamp(H / 150, 4.5, 9), m = s * 2.4;
-    if (x > m && x < W - m && y > m * 2 && y < H - m) { ctx.font = `900 ${clamp(H / 46, 13, 20)}px Nunito, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = PAL.inkDark; ctx.fillStyle = PAL.paperCream; ctx.strokeText(c.name, x, y - 1.9 * s); ctx.fillText(c.name, x, y - 1.9 * s); }
+    if (x > m && x < W - m && y > m * 2 && y < H - m) { ctx.font = `${clamp(H / 38, 14, 34)}px "Turf 11", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'miter'; ctx.miterLimit = 2; ctx.lineWidth = 5; ctx.strokeStyle = PAL.inkDark; ctx.fillStyle = PAL.paperCream; ctx.strokeText(c.name, x, y - 1.9 * s); ctx.fillText(c.name, x, y - 1.9 * s); }
   }
   // a smaller cream marker over the team-mate your pass would go to
   const pk = pickShown(); if (pk && pk.rig) tri(pk, PAL.paperCream, .75);
@@ -6929,16 +6955,16 @@ function drawPower() {
   // the right power for here: a green band above the bar
   if (sw) { const bx = x - w / 2 + w * sw.lo, bw = w * (sw.hi - sw.lo); ctx.fillStyle = PAL.inkDark; ctx.fillRect(bx - 1, y - 7, bw + 2, 6); ctx.fillStyle = PAL.paperCream; ctx.fillRect(bx, y - 6, bw, 4); ctx.strokeStyle = PAL.inkDark; ctx.lineWidth = 2; ctx.strokeRect(bx, y - 1, bw, h + 2); }
 }
-function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function cutBox(x, y, w, h, c) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w - c, y); ctx.lineTo(x + w, y + c * 2); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath(); }   // (a box with its top right corner cut off, like the ones on the screens)
 function drawRadar() {
-  if (S.demo || !S.teams.length || !['kickoff', 'play', 'restart', 'goal'].includes(S.phase)) return;
-  // centred along the bottom; on a narrow screen it moves to the right so it doesn't sit under the controls box
-  const w = TCH.on ? Math.min(210, Math.max(W, H) * .17) : Math.min(210, W * .28), h = w * PH / PW, tall = TCH.on && W < H, x0 = tall ? 14 : W < 900 && !TCH.on ? W - w - 22 : W / 2 - w / 2, y0 = tall ? 74 : H - h - (TCH.on ? 12 : 18);
-  ctx.fillStyle = PAL.inkDark; rr(x0 - 2, y0 - 2, w + 8, h + 8, 8); ctx.fill();
-  ctx.fillStyle = PAL.turfBase; ctx.strokeStyle = PAL.inkDark; ctx.lineWidth = 3; rr(x0 - 5, y0 - 5, w + 10, h + 10, 8); ctx.fill(); ctx.stroke();
+  if (S.demo || !S.teams.length || !['kickoff', 'play', 'restart', 'goal'].includes(S.phase) || S.paused && TCH.on && W > H) return;   // (paused on a phone on its side, the big word's there)
+  // bottom right, over the bar; on a touch screen it's in the middle, between the thumbs
+  const u = sizeUp(), w = TCH.on ? Math.min(210, Math.max(W, H) * .17) : Math.min(210 * u, W * .28), h = w * PH / PW, tall = TCH.on && W < H, x0 = tall ? 14 : TCH.on ? W / 2 - w / 2 : W - w - 30 * u, y0 = tall ? 74 : H - h - (TCH.on ? 12 : (S.hintOn ? 76 : 24) * u);
+  const cut = h * .13; ctx.fillStyle = PAL.inkDark; cutBox(x0 - 7, y0 - 7, w + 14, h + 14, cut); ctx.fill();
+  ctx.save(); cutBox(x0 - 4, y0 - 4, w + 8, h + 8, cut - .6); ctx.clip(); ctx.fillStyle = PAL.turfBase; ctx.fillRect(x0 - 4, y0 - 4, w + 8, h + 8);
   ctx.strokeStyle = PAL.paperCream; ctx.lineWidth = 1.2; ctx.strokeRect(x0, y0, w, h);
   ctx.beginPath(); ctx.moveTo(x0 + w / 2, y0); ctx.lineTo(x0 + w / 2, y0 + h); ctx.stroke();
-  const bw = BOX_D / PW * w, bh = BOX_W / PH * h; ctx.strokeRect(x0, y0 + h / 2 - bh / 2, bw, bh); ctx.strokeRect(x0 + w - bw, y0 + h / 2 - bh / 2, bw, bh);
+  const bw = BOX_D / PW * w, bh = BOX_W / PH * h; ctx.strokeRect(x0, y0 + h / 2 - bh / 2, bw, bh); ctx.strokeRect(x0 + w - bw, y0 + h / 2 - bh / 2, bw, bh); ctx.restore();
   // what the camera can see right now, as a faint outline
   if (GL.cam) {
     const cp = GL.cam.position, pts = [];
@@ -6950,7 +6976,7 @@ function drawRadar() {
     ctx.globalAlpha = .7; ctx.setLineDash([4, 3]); ctx.strokeStyle = PAL.paperCream; ctx.lineWidth = 1.4;
     ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.stroke(); ctx.restore();
   }
-  const pk = pickShown(), pr = camMode === 'close' ? 4.3 : 3.6;
+  const pk = pickShown(), pr = (camMode === 'close' ? 4.3 : 3.6) * u;
   for (const p of S.players) {
     const x = x0 + clamp(p.x / PW, 0, 1) * w, y = y0 + clamp(p.y / PH, 0, 1) * h;
     if (p === pk) { ctx.strokeStyle = PAL.paperCream; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, pr + 3.1, 0, TAU); ctx.stroke(); }
@@ -6961,31 +6987,34 @@ function drawRadar() {
   const b = S.ball; ctx.fillStyle = PAL.paperCream; ctx.beginPath(); ctx.arc(x0 + clamp(b.x / PW, 0, 1) * w, y0 + clamp(b.y / PH, 0, 1) * h, 2.8, 0, TAU); ctx.fill(); ctx.strokeStyle = PAL.inkDark; ctx.lineWidth = 1.2; ctx.stroke();
 }
 // ---------- screens ----------
-const SCREENS = ['sTitle', 'sPick', 'sCup', 'sCtl', 'sSet', 'sPause', 'sRes'];
-const ICON_ON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
-const ICON_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
-const TROPHY = '<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><path d="M20 12h-7a8 8 0 0 0 9 12M44 12h7a8 8 0 0 1-9 12" stroke="#181A1F" stroke-width="6" fill="none"/><path d="M20 12h-7a8 8 0 0 0 9 12M44 12h7a8 8 0 0 1-9 12" stroke="#E5A93C" stroke-width="2.6" fill="none"/><path d="M19 8h26v14a13 13 0 0 1-26 0z" fill="#E5A93C" stroke="#181A1F" stroke-width="2.6"/><path d="M24 12h4v11a6 6 0 0 1-4-3z" fill="#F4EFE2"/><rect x="29" y="35" width="6" height="8" fill="#E5A93C" stroke="#181A1F" stroke-width="2.6"/><rect x="19" y="43" width="26" height="10" rx="2" fill="#181A1F"/></svg>';
-function show(id) { for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); }
-function hideScreens() { for (const s of SCREENS) $(s).classList.add('hidden'); }
+const SCREENS = ['sTitle', 'sPick', 'sCup', 'sCtl', 'sSet', 'sPause', 'sRes'], LOOK = window.TURF_LOOK;
+function show(id) { for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); titleOn(id === 'sTitle' && S.demo); if (id === 'sPick') fitFlags(); fitLines(); $('banner').classList.remove('pop'); }
+function hideScreens() { for (const s of SCREENS) $(s).classList.add('hidden'); titleOn(false); }
+const demoOn = () => { if (!S.demo) startDemo(); };   // (there's always a match going on behind the menus)
 function setHud(on) { $('hud').classList.toggle('hidden', !on); $('tr').classList.toggle('hidden', !on); $('hint').classList.toggle('hidden', !on || !S.hintOn); if (!on) $('pdots').classList.add('hidden'); }
 function updateHud() {
   if (!S.teams.length) return;
-  const [A, B] = S.teams, P = S.pens;
-  $('hnA').textContent = A.d.c; $('hnB').textContent = B.d.c; $('hcA').style.background = A.kit.shirt; $('hcB').style.background = B.kit.shirt;
+  const [A, B] = S.teams, P = S.pens, pens = S.phase === 'pens' && P && P.kicks, n = i => pens ? P.kicks[i].filter(Boolean).length : S.teams[i].score;
+  $('hfA').innerHTML = LOOK.flag(A.d); $('hfB').innerHTML = LOOK.flag(B.d);
+  $('hnA').textContent = A.d.c; $('hnB').textContent = B.d.c;
   const marks = T => (T.yc ? `<i class="y">${T.yc}</i>` : '') + (T.rc ? `<i class="r">${T.rc}</i>` : ''); $('hbA').innerHTML = marks(A); $('hbB').innerHTML = marks(B);
-  $('hsc').textContent = S.phase === 'pens' && P && P.kicks ? `${P.kicks[0].filter(Boolean).length} – ${P.kicks[1].filter(Boolean).length}` : `${A.score} – ${B.score}`;
+  $('hsc').innerHTML = `<b>${n(0)}</b><b>${n(1)}</b>`;
 }
 function hudTick() {
-  $('skipHint').classList.toggle('low', S.phase === 'pens'); $('skipHint').classList.toggle('hidden', !cineShown() && !freeOn() && !celOn() && !endOn() && !(gsSkipOn() && gsOn())); $('rpTag').classList.toggle('hidden', !replayOn());
+  $('skipHint').classList.toggle('hidden', !cineShown() && !freeOn() && !celOn() && !endOn() && !(gsSkipOn() && gsOn())); $('rpTag').classList.toggle('hidden', !replayOn());
   if (S.demo || !S.teams.length) return;
   let t;
-  if (S.phase === 'pens' && !S.pens.match) t = 'Pens';
+  if (S.phase === 'pens' && !S.pens.match) t = '';
   else { const m = Math.min(90, S.clock / S.matchLen * 90); t = String(Math.floor(m)).padStart(2, '0') + ':' + String(Math.floor((m % 1) * 60)).padStart(2, '0'); }
   const el = $('hclk'); if (el.textContent !== t) el.textContent = t;
 }
 let toastTimer = 0;
 function toast(m) { const el = $('toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 1400); }
-function banner(big, small) { const el = $('banner'); el.innerHTML = esc(big) + (small ? `<small>${esc(small)}</small>` : ''); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+let bannerTimer = 0;
+function banner(big, small) {
+  const el = $('banner'); el.innerHTML = esc(big) + (small ? `<small>${esc(small)}</small>` : ''); el.style.setProperty('--len', String(big).length);
+  el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => el.classList.remove('pop'), 1800);
+}
 const kcap = c => `<kbd>${esc(keyName(c))}</kbd>`;
 const keysOf = a => KB[a].filter(Boolean);
 const kbd = a => keysOf(a).map(kcap).join('') || '<kbd>–</kbd>';
@@ -6995,16 +7024,15 @@ function moveKeys(firstOnly) {
   if (!sets.length) return dirs.map(kbd).join('');
   return (firstOnly ? sets.slice(0, 1) : sets).map(st => st.map(kcap).join('')).join(' or ');
 }
+// the bar along the bottom: the keys, and what each one does ('x': the first to go when there isn't room)
+const keyTip = (keys, what, c = '') => `<span class="tp ${c}">${keys}<i>${esc(what)}</i></span>`;
 function setHint() {
-  $('skipHint').textContent = TCH.on ? 'Tap to skip' : 'Click or press Space to skip';
-  const P = S.pens;
-  $('hint').classList.remove('off');   // (it goes once he runs up, so it's not over a corner)
-  $('hint').classList.toggle('tp', S.phase === 'pens' && !!P && !!P.fp);   // (up out of the way of the goal)
-  $('hint').classList.toggle('rt', !!(penMine() && P.sd * P.s < 0));   // (out of the way of the man taking it)
-  if (TCH.on) { $('hint').innerHTML = S.phase === 'pens' && P ? P.humanShoots ? '<b>Your penalty</b><br>Tap to stop the target<br>Keep holding to go higher, let go to shoot' : '<b>You\'re in goal</b><br>Drag anywhere: your gloves follow your finger' : ''; return; }
-  $('hint').innerHTML = S.phase === 'pens' && P
-    ? (P.humanShoots ? `<b>Your penalty</b><br>Press the mouse or ${kb1('shoot')} to stop the target<br>Keep holding to go higher, let go to shoot<br>Shoot before the ring runs out<br>Quick tap in the middle: chip<br>${(PEN[S.diff] || PEN.normal).hint ? 'Watch which way the keeper leans' : 'He learns where you like to shoot'}` : `<b>You're in goal</b><br>Move the mouse: your gloves follow it<br>Look left and right to find your posts<br>Get right behind the ball to catch it<br>${(SAVE[S.diff] || SAVE.normal).tell ? 'The ring shows where it\'s going' : 'Go too early and he may go the other way'}`)
-    : `${moveKeys(true)} move &nbsp;${kbd('pass')} pass<br>Hold ${kbd('shoot')} shoot (or slide), tap twice: power<br>Tap ${kbd('sprint')} sprint &nbsp;<kbd>Esc</kbd> pause &nbsp;<kbd>H</kbd> hide`;
+  const P = S.pens, pens = S.phase === 'pens' && !!P, T = TCH.on, K = s => `<kbd>${esc(s)}</kbd>`, el = $('hint');
+  $('skipHint').innerHTML = T ? 'Tap to skip' : K('Space') + '<i>Skip</i>';
+  el.classList.remove('off');   // (it goes once he runs up, so it's not over a corner)
+  if (pens && P.humanShoots) el.innerHTML = keyTip(T ? K('Tap') : kb1('shoot') + K('Click'), 'Stop the target') + keyTip(K(T ? 'Hold' : 'Hold ' + keyName(keysOf('shoot')[0])), 'Higher') + keyTip(K('Let go'), 'Shoot') + keyTip(K('Quick tap'), 'Chip', 'x');
+  else if (pens) el.innerHTML = keyTip(K(T ? 'Drag' : 'Mouse'), 'Move your gloves') + keyTip('', 'Get behind the ball to catch it', 'x') + ((SAVE[S.diff] || SAVE.normal).tell ? keyTip('', 'The ring shows where it\'s going', 'x') : '');
+  else el.innerHTML = T ? '' : keyTip(moveKeys(true), 'Move') + keyTip(kb1('pass'), 'Pass') + keyTip(kb1('shoot'), 'Shoot') + keyTip(kb1('sprint'), 'Sprint') + keyTip(K('Esc'), 'Pause') + keyTip(K('H'), 'Hide', 'x end');
 }
 function refreshKeyText() { setHint(); }
 let ctlFrom = 'sTitle', capturedAt = 0;
@@ -7015,11 +7043,11 @@ function closeControls() { capture = null; show(ctlFrom); }
 function renderControls() {
   $('ctlPresets').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.p === CTL.preset));
   $('ctlDesc').textContent = PRESET_TEXT[CTL.preset];
-  const rows = list => list.map(([a, label]) => `<span class="cl">${esc(label)}</span>` + [0, 1].map(i => {
-    const w = capture && capture.a === a && capture.i === i, c = KB[a][i];
-    return `<button class="kb${w ? ' wait' : c ? '' : ' empty'}" data-a="${a}" data-i="${i}" aria-label="${esc(label)}, key ${i + 1}: ${w ? 'press a key' : c ? esc(keyName(c)) : 'none'}">${w ? 'Press a key' : esc(keyName(c))}</button>`;
-  }).join('')).join('');
-  $('ctlGrid').innerHTML = [ACTIONS.slice(0, 4), ACTIONS.slice(4)].map(l => `<div class="cg"><span></span><span class="h">Key 1</span><span class="h">Key 2</span>${rows(l)}</div>`).join('');
+  const rows = list => list.map(([a, label]) => `<div class="rw"><span class="sl">${esc(label)}</span>` + [0, 1].map(i => {
+    const w = capture && capture.a === a && capture.i === i, c = KB[a][i], n = w ? 'Press…' : keyName(c);
+    return `<button class="kb${w ? ' wait' : c ? '' : ' empty'}" data-a="${a}" data-i="${i}" style="--k:${Math.min(1, 6.6 / n.length).toFixed(2)}" aria-label="${esc(label)}, key ${i + 1}: ${w ? 'press a key' : c ? esc(keyName(c)) : 'none'}">${esc(n)}</button>`;
+  }).join('') + '</div>').join('');
+  $('ctlGrid').innerHTML = [ACTIONS.slice(0, 4), ACTIONS.slice(4)].map(l => `<div>${rows(l)}</div>`).join('');
   const none = ACTIONS.filter(([a]) => !KB[a].some(Boolean)).map(([, l]) => l);
   $('ctlWarn').textContent = none.length ? `No key yet for: ${none.join(', ')}` : '';
 }
@@ -7054,7 +7082,7 @@ function togglePause() {
   if (!inMatch()) return;
   S.paused = true; show('sPause'); $('psResume').focus();
 }
-function beginMatch(a, b, mode) { audioOn(); hideScreens(); startMatch(a, b, { mode }); S.last = { a, b, mode }; setHint(); setHud(true); ambLevel(.05); focusGame(); }
+function beginMatch(a, b, mode) { audioOn(); hideScreens(); $('pdots').classList.add('hidden'); startMatch(a, b, { mode }); S.last = { a, b, mode }; setHint(); setHud(true); ambLevel(.05); focusGame(); }
 function beginPens(a, b) { audioOn(); hideScreens(); startPens(a, b, false); S.last = { a, b, mode: 'pens' }; setHud(true); ambLevel(.05); focusGame(); }
 function quitToMenu() { S.paused = false; startDemo(); setHud(false); ambLevel(0); show('sTitle'); }
 function showResult() {
@@ -7063,64 +7091,61 @@ function showResult() {
   const pa = P ? P.kicks[0].filter(Boolean).length : 0, pb = P ? P.kicks[1].filter(Boolean).length : 0;
   const w = A.score > B.score ? 0 : B.score > A.score ? 1 : (P && P.winner >= 0 ? P.winner : -1);
   $('rsTitle').textContent = isPens ? 'Shootout over' : 'Full time';
-  $('rsScore').textContent = isPens ? `${A.d.c} ${pa} – ${pb} ${B.d.c}` : `${A.d.c} ${A.score} – ${B.score} ${B.d.c}`;
+  const x = isPens ? [pa, pb] : [A.score, B.score];
+  $('rsScore').innerHTML = `<div class="a">${LOOK.flag(A.d)}<span>${esc(A.d.n)}</span></div> <b class="x"><u>${x[0]}</u></b> <b class="y"><u>${x[1]}</u></b> <div class="b"><span>${esc(B.d.n)}</span>${LOOK.flag(B.d)}</div>`;
+  $('rsInfo').classList.toggle('lost', w === 1); const l = [A.d.n.length, B.d.n.length]; $('rsScore').style.cssText = `--a:${l[0] + l[1]};--b:${Math.max(...l)}`;   // (how long the names are, so they fit)
   $('rsInfo').textContent = w < 0 ? 'A draw!' : isPens ? `${S.teams[w].d.n} win the shootout!` : `${S.teams[w].d.n} win${P && P.winner >= 0 ? ` ${Math.max(pa, pb)}–${Math.min(pa, pb)} on penalties` : ''}!`;
   if (S.forfeit >= 0) $('rsInfo').textContent = `${S.teams[S.forfeit].d.n} had too many sent off. ${S.teams[1 - S.forfeit].d.n} win by forfeit!`;
   $('rsGoals').innerHTML = [0, 1].map(ti => { const g = S.goals.filter(x => x.t === ti); return g.length ? `<b>${esc(S.teams[ti].d.c)}</b> ` + g.map(x => `${x.name ? esc(x.name) : '#' + x.num} ${x.min}'${x.own ? ' (og)' : ''}`).join(', ') : ''; }).filter(Boolean).join('<br>');
   const btns = [];
   if (S.mode === 'cup') {
     if (!S.recorded && S.cup) { S.recorded = true; cupRecord(w === 0 ? S.cup.me : S.teams[1].ti, A.score, B.score, !!(P && P.winner >= 0)); }
-    btns.push(['Continue', 'btn', showCup]);
-  } else if (isPens) btns.push(['Go again', 'btn', () => beginPens(S.last.a, S.last.b)], ['New teams', 'btn alt', () => openPick('pens')], ['Menu', 'btn alt', quitToMenu]);
-  else btns.push(['Rematch', 'btn', () => beginMatch(S.last.a, S.last.b, 'friendly')], ['New teams', 'btn alt', () => openPick('friendly')], ['Menu', 'btn alt', quitToMenu]);
+    btns.push(['Continue', showCup]);
+  } else if (isPens) btns.push(['Menu', quitToMenu], ['New teams', () => openPick('pens')], ['Go again', () => beginPens(S.last.a, S.last.b)]);
+  else btns.push(['Menu', quitToMenu], ['New teams', () => openPick('friendly')], ['Rematch', () => beginMatch(S.last.a, S.last.b, 'friendly')]);
   const box = $('rsBtns'); box.innerHTML = '';
-  for (const [t, c, f] of btns) { const el = document.createElement('button'); el.className = c; el.textContent = t; el.onclick = f; box.appendChild(el); }
+  for (const [t, f] of btns) { const el = document.createElement('button'); el.className = f === btns[btns.length - 1][1] ? 'go' : 'do'; el.textContent = t; el.onclick = f; box.appendChild(el); }
   show('sRes');
 }
 const RN = ['Quarter-final', 'Semi-final', 'Final'];
 function matchBox(pr, res, me) {
-  if (!pr) return '<div class="mb"><div class="mt">–</div><div class="mt">–</div></div>';
-  const row = (t, g, w) => `<div class="mt${w ? ' w' : ''}${t === me ? ' me' : ''}"><span class="kc" style="background:${TEAMS[t].h[0]}"></span>${esc(TEAMS[t].c)}<b>${g ?? ''}</b></div>`;
-  return `<div class="mb">${row(pr[0], res && res.ga, res && res.w === pr[0])}${row(pr[1], res && res.gb, res && res.w === pr[1])}${res && res.pens ? '<div class="pn">on pens</div>' : ''}</div>`;
+  if (!pr) return '<div class="mb"><div class="mt"></div><div class="mt"></div></div>';
+  const row = (t, g, w) => `<div class="mt${res && !w ? ' l' : ''}${t === me ? ' me' : ''}">${LOOK.flag(TEAMS[t])}<span>${esc(TEAMS[t].c)}</span><b>${g ?? ''}</b></div>`;
+  return `<div class="mb">${row(pr[0], res && res.ga, res && res.w === pr[0])}${row(pr[1], res && res.gb, res && res.w === pr[1])}${res && res.pens ? '<div class="pn">on penalties</div>' : ''}</div>`;
 }
 function showCup() {
   const C = S.cup; if (!C) return quitToMenu();
-  setHud(false); ambLevel(0);
-  let h = '<div class="br">';
-  for (let r = 0; r < 3; r++) {
-    h += `<div class="col"><div class="rh">${['Quarter-finals', 'Semi-finals', 'Final'][r]}</div>`;
-    for (let i = 0; i < [4, 2, 1][r]; i++) h += matchBox(C.rounds[r] && C.rounds[r][i], C.results[r] && C.results[r][i], C.me);
-    h += '</div>';
-  }
-  h += `<div class="col"><div class="rh">Winner</div><div class="champ">${TROPHY}${C.champion >= 0 ? esc(TEAMS[C.champion].n) : '?'}</div></div></div>`;
-  $('bracket').innerHTML = h;
-  const go = $('cupGo');
-  if (C.champion === C.me) { $('cupTitle').textContent = 'Champions!'; $('cupSub').textContent = `${TEAMS[C.me].n} win the cup. Wobbly legends.`; go.classList.add('hidden'); }
-  else if (C.out) { $('cupTitle').textContent = 'Knocked out'; $('cupSub').textContent = `${TEAMS[C.me].n} are out. ${TEAMS[C.champion].n} went on to win it.`; go.classList.add('hidden'); }
-  else { const o = cupMyMatch(); $('cupTitle').textContent = 'The cup'; $('cupSub').textContent = `${RN[C.r]}: ${TEAMS[C.me].n} v ${TEAMS[o].n}`; go.textContent = `Play the ${RN[C.r].toLowerCase()}`; go.classList.remove('hidden'); }
+  demoOn(); setHud(false); ambLevel(0);
+  const cell = h => `<div class="cell"><i></i>${h}</div>`, col = (t, h) => `<div class="col"><div class="rh">${t}</div>${h}</div>`, won = C.champion >= 0 ? esc(TEAMS[C.champion].n) : '';
+  $('bracket').innerHTML = `<div class="br">${[0, 1, 2].map(r => col(['Quarter-finals', 'Semi-finals', 'Final'][r], [...Array(4 >> r)].map((_, i) => cell(matchBox(C.rounds[r] && C.rounds[r][i], C.results[r] && C.results[r][i], C.me))).join(''))).join('')}${col('Winner', cell(`<div class="mb champ">${LOOK.CUP}${won ? `<span>${won}</span>` : ''}</div>`))}</div>`;
+  const go = $('cupGo'), over = C.champion === C.me || C.out; go.classList.toggle('hidden', over);
+  $('cupQuit').className = over ? 'go' : 'do'; $('cupTitle').textContent = C.champion === C.me ? 'Champions!' : C.out ? 'Knocked out' : RN[C.r];
+  $('cupSub').textContent = over ? `${TEAMS[C.champion].n} win the cup` : `${TEAMS[C.me].n} v ${TEAMS[cupMyMatch()].n}`;
   show('sCup');
   if (C.champion === C.me) banner('CHAMPIONS!');
 }
 const pick = { mode: 'friendly', step: 1, mine: null, opp: null };
-const SHIRT = 'M17 7 L10 10 L4 18 L10 23 L13 20 L13 42 L35 42 L35 20 L38 23 L44 18 L38 10 L31 7 Q24 12 17 7 Z';
-function shirtSvg(k, id) {
-  const s = k[0], tr = k[3], pat = k[4]; let p = '';
-  if (pat === 1) p = [14, 21, 28, 35].map(x => `<rect x="${x}" y="0" width="3.5" height="48" fill="${tr}"/>`).join('');
-  else if (pat === 2) p = [14, 22, 30, 38].map(y => `<rect x="0" y="${y}" width="48" height="4" fill="${tr}"/>`).join('');
-  else if (pat === 3) { for (let y = 6; y < 44; y += 5) for (let x = 4; x < 46; x += 5) if (((x + y) / 5 | 0) % 2) p += `<rect x="${x}" y="${y}" width="5" height="5" fill="${tr}"/>`; }
-  else if (pat === 4) p = `<path d="M8 12 L14 8 L40 40 L34 44 Z" fill="${tr}"/>`;
-  else if (pat === 5) p = `<rect x="0" y="0" width="24" height="48" fill="${tr}"/>`;
-  return `<svg viewBox="0 0 48 48" aria-hidden="true"><defs><clipPath id="sc${id}"><path d="${SHIRT}"/></clipPath></defs><path d="${SHIRT}" fill="${s}"/><g clip-path="url(#sc${id})">${p}</g><path d="${SHIRT}" fill="none" stroke="#181A1F" stroke-width="2"/><path d="M19 8 Q24 13 29 8" fill="none" stroke="${tr}" stroke-width="2.2"/></svg>`;
+// a long name gets smaller letters, or two lines
+const sizeUp = () => clamp(Math.min(H / 720, W / 1280), 1, 2);   // (the same as --u in look.css: how much bigger things are on a big screen)
+const nameFit = n => { const two = n.length > 14 && n.includes(' '); return two ? .72 : Math.min(1, 10.6 / n.length); };
+// as many flags across as makes them biggest on this screen; if they'd be too small to see, they scroll instead. (The gap's .12 of a flag, and one with its name is .85 high, and its 3 px edge)
+function fitFlags() {
+  const G = $('pkGrid'), n = TEAMS.length, w = G.clientWidth - 34, h = G.clientHeight - 34, across = c => w / (c + .12 * (c - 1)), lo = w < 500 ? 92 : 104, big = 156 * sizeUp(); if (!(w > 0)) return;
+  let fw = 0, cols = 3, top = 0;
+  for (let c = 3; c <= 12; c++) { const r = Math.ceil(n / c), f = Math.min(across(c), (h - 3 * r) / (r * .85 + .12 * (r - 1)), big), s = f * (n % c ? .95 : 1); if (s > top + .5) { top = s; fw = f; cols = c; } }
+  if (fw < lo) { cols = Math.max(3, Math.floor((w / lo + .12) / 1.12)); fw = Math.min(big, across(cols)); }
+  G.style.setProperty('--fw', fw.toFixed(1) + 'px'); G.style.setProperty('--cols', cols);
 }
-function openPick(mode) { pick.mode = mode; pick.step = 1; pick.mine = null; pick.opp = null; renderPick(); show('sPick'); setHud(false); }
+// a line in the bar that's too wide for its place gets smaller letters
+function fitLines() { for (const e of document.querySelectorAll('.scr:not(.hidden) .bar h2, .scr:not(.hidden) .bar p')) { e.style.fontSize = ''; const w = e.clientWidth, s = e.scrollWidth; if (s > w + 1) e.style.fontSize = Math.max(11, parseFloat(getComputedStyle(e).fontSize) * (w - 32) / (s - 30)).toFixed(1) + 'px'; } }
+addEventListener('resize', () => { fitFlags(); fitLines(); });
+function openPick(mode) { pick.mode = mode; pick.step = 1; pick.mine = null; pick.opp = null; demoOn(); renderPick(); show('sPick'); setHud(false); }
 function renderPick() {
-  const s2 = pick.step === 2, sel = s2 ? pick.opp : pick.mine;
+  const s2 = pick.step === 2, sel = s2 ? pick.opp : pick.mine, G = $('pkGrid'), go = $('pkGo');
   $('pkTitle').textContent = s2 ? 'Pick your opponent' : 'Pick your team';
-  $('pkSub').textContent = pick.mode === 'cup' ? 'Win three knockout games to lift the cup.' : s2 ? `${TEAMS[pick.mine].n} will play…` : pick.mode === 'pens' ? 'Straight to a penalty shootout.' : 'A single match against the computer.';
-  $('pkGrid').innerHTML = TEAMS.map((t, i) => `<button class="team${sel === i ? ' on' : ''}" data-i="${i}"${s2 && i === pick.mine ? ' disabled' : ''}>${shirtSvg(t.h, i)}<div>${esc(t.n)}</div><div class="stars" aria-label="${t.r} stars">${'★'.repeat(t.r)}${'☆'.repeat(5 - t.r)}</div></button>`).join('');
-  $('pkSel').textContent = sel == null ? '' : TEAMS[sel].n;
-  const go = $('pkGo'); go.disabled = sel == null;
-  go.textContent = pick.mode === 'cup' ? 'Start the cup' : !s2 ? 'Next' : pick.mode === 'pens' ? 'Start shootout' : 'Kick off!';
+  if (G.children.length !== TEAMS.length) G.innerHTML = TEAMS.map((t, i) => ({ t, i })).sort((a, b) => a.t.n.localeCompare(b.t.n)).map(({ t, i }) => `<button class="team" data-i="${i}" style="--k:${nameFit(t.n).toFixed(2)}">${LOOK.flag(t)}<span>${esc(t.n)}</span></button>`).join('');
+  for (const b of G.children) { const i = +b.dataset.i; b.classList.toggle('on', i === sel); b.setAttribute('aria-pressed', i === sel); b.disabled = s2 && i === pick.mine; }
+  go.disabled = sel == null; go.textContent = pick.mode === 'cup' ? 'Start the cup' : !s2 ? 'Next' : pick.mode === 'pens' ? 'Start shootout' : 'Kick off'; fitLines();
 }
 function pickGo() {
   if (pick.step === 1) { if (pick.mine == null) return; if (pick.mode === 'cup') { startCup(pick.mine); return; } pick.step = 2; renderPick(); return; }
@@ -7129,7 +7154,9 @@ function pickGo() {
 }
 
 // ---------- wiring ----------
-$('logo').textContent = 'TURF SEVENS';
+// the title's blades of grass: the one you're on goes yellow and grows a bit
+const BLADES = [...document.querySelectorAll('.blade')];
+for (const b of BLADES) for (const k of ['pointerenter', 'focus']) b.addEventListener(k, () => { for (const o of BLADES) o.classList.toggle('on', o === b); });
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { audioOn(); openPick(b.dataset.go); });
 for (const [id, key] of [['segLen', 'len'], ['segDiff', 'diff']]) {
   $(id).querySelectorAll('button').forEach(b => b.onclick = () => {
@@ -7141,7 +7168,6 @@ for (const [id, key] of [['segLen', 'len'], ['segDiff', 'diff']]) {
 let setFrom = 'sTitle';
 function renderSettings() {
   $('segCam').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === camMode));
-  $('camDesc').textContent = CAMS[camMode].desc;
   $('segCine').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === cineMode));
   $('segBook').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === bookMode));
   $('segGoal').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === goalMode));
@@ -7181,7 +7207,7 @@ $('psResume').onclick = togglePause;
 $('psRestart').onclick = () => { S.paused = false; const L = S.last; if (!L) return quitToMenu(); if (L.mode === 'pens') beginPens(L.a, L.b); else beginMatch(L.a, L.b, L.mode); };
 $('psQuit').onclick = quitToMenu;
 $('bPause').onclick = togglePause;
-const sndIcon = () => { $('bSnd').innerHTML = muted ? ICON_OFF : ICON_ON; };
+const sndIcon = () => { $('bSnd').innerHTML = muted ? LOOK.MUTED : LOOK.SOUND; };
 $('bSnd').onclick = () => { muted = !muted; sndIcon(); try { localStorage.setItem('jl-mute', muted ? '1' : '0'); } catch (e) {} audioOn(); if (CRW.bus) CRW.bus.gain.value = muted ? 0 : 1; ambLevel(inMatch() ? .05 : 0); focusGame(); };
 sndIcon();
 touchWire();
@@ -7200,7 +7226,7 @@ function boot(data) {
   refreshKeyText();
   try { build3D(); } catch (e) { console.error(e); GL.r = null; const t = document.querySelector('#sTitle .tag'); if (t) t.textContent = 'This game needs 3D graphics (WebGL), and this browser has them turned off.'; }
   resize();
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(redraw3D);
+  if (document.fonts && document.fonts.load) document.fonts.load('20px "Turf 11"').then(redraw3D, () => {});   // (the boards and the shirts are drawn with our letters)
   startDemo();
   show('sTitle'); setTimeout(() => crowdMake().catch(() => {}), 1200);
   let last = performance.now(), acc = 0;
@@ -7211,6 +7237,7 @@ function boot(data) {
     camTick(dt); crowdTick(dt); crowdMood(); render(); hudTick(); touchTick();
   };
   requestAnimationFrame(frame);
+  if (GL.r) requestAnimationFrame(() => setTimeout(() => $('wait').remove(), 50));   // (the 3D pitch has the name painted on it, so the plain one can go)
 }
 const HOT = window.claude && window.claude.hot;
 if (HOT && HOT.snapshot) HOT.snapshot(() => ({ len: S.lenSetting, diff: S.diff, cup: S.cup, cam: camMode, ctl: { preset: CTL.preset, custom: CTL.custom } }));

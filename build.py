@@ -1,14 +1,16 @@
 # builds the single-file game (build/index.html, for publishing as one page) from the source in this folder
 import pathlib
 R = pathlib.Path(__file__).resolve().parent
-html = (R / 'index.html').read_text(encoding='utf-8')
-pl = (R / 'players.js').read_text(encoding='utf-8')
-sq = (R / 'squads.js').read_text(encoding='utf-8')
-md = (R / 'model.js').read_text(encoding='utf-8')
-gv = (R / 'gloves.js').read_text(encoding='utf-8')
-gj = (R / 'game.js').read_text(encoding='utf-8')
-a, b = '<script src="players.js"></script>\n<script src="squads.js"></script>\n<script src="model.js"></script>\n<script src="gloves.js"></script>', '<script type="module" src="game.js"></script>'
-assert html.count(a) == 1 and html.count(b) == 1 and '</script>' not in pl + sq and '</script>' not in gj
-out = html.replace(a, '<script>\n' + pl + '</script>\n<script>\n' + sq + '</script>\n<script>\n' + md + '</script>\n<script>\n' + gv + '</script>').replace(b, '<script type="module">\n' + gj + '</script>')
+src = lambda n: (R / n).read_text(encoding='utf-8')
+out = src('index.html')
+def put(tag, new):   # swaps the tag that loads a file for what's in it
+    global out
+    assert out.count(tag) == 1, tag
+    out = out.replace(tag, new)
+put('<link rel="stylesheet" href="look.css">', '<style>\n' + src('look.css') + '</style>')
+for n in ('look.js', 'players.js', 'squads.js', 'model.js', 'gloves.js', 'game.js'):
+    s = src(n); kind = ' type="module"' if n == 'game.js' else ''
+    assert '</script>' not in s, n
+    put(f'<script{kind} src="{n}"></script>', f'<script{kind}>\n{s}</script>')
 (R / 'build').mkdir(exist_ok=True); (R / 'build' / 'index.html').write_text(out, encoding='utf-8')
 print('built', len(out), 'bytes')

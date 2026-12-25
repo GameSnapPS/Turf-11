@@ -42,7 +42,7 @@ async def main():
     def put(im, x, y, w, h, label):
         im = im.copy(); r = max(w / im.width, h / im.height); im = im.resize((int(im.width * r), int(im.height * r)))
         cx, cy = (im.width - w) // 2, (im.height - h) // 2; sheet.paste(im.crop((cx, cy, cx + w, cy + h)), (x, y)); d.text((x, y - 34), label, font=F(24), fill=cream)
-    d.text((40, 24), 'TURF SEVENS — BASE PLAYER (BLENDER BUILD, ONE SMOOTH BODY)', font=F(34), fill=cream)
+    d.text((40, 24), 'TURF 11 — BASE PLAYER (BLENDER BUILD, ONE SMOOTH BODY)', font=F(34), fill=cream)
     y = 120
     for i, (k, lab) in enumerate([('front', 'FRONT'), ('side', 'SIDE'), ('back', 'BACK'), ('gkFront', 'KEEPER'), ('gkBack', 'KEEPER BACK')]):
         put(new[k], 40 + i * 436, y, 416, 560, lab)

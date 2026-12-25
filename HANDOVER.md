@@ -1,4 +1,4 @@
-# Turf Sevens: hand-over for a new Claude session
+# Turf 11: hand-over for a new Claude session
 
 Read this first, then `README.md` (which explains every game system).
 
@@ -6,7 +6,10 @@ Read this first, then `README.md` (which explains every game system).
 An 11-a-side 3D football game in one web page (Three.js), modelled on Super Liquid Soccer. It's built with Claude by Lysander, who has no coding background. Keep explanations plain and short.
 
 ## Files
-- `index.html`: the page, menus, settings and HUD. It loads `players.js`, `squads.js`, `model.js`, `gloves.js` and `game.js`.
+- `index.html`: the page: menus, settings, and the score and key bar in a match. It loads `look.css`, `look.js`, `players.js`, `squads.js`, `model.js`, `gloves.js` and `game.js`.
+- `look.css`: every style. The colours are at the top. `--u` is one step of size: it's 1px on a normal window and grows on a big screen, so write new sizes as `calc(var(--u)*n)`.
+- `look.js`: the flags (`FLAGS`, one small drawing for each team code, so a new team needs one), the sound icons, the cup, and the shapes of the name that's painted on the pitch.
+- `lettering.html`: makes our own letters, the fonts "Turf 11" and "Turf 11 Clock". Change a letter there, open the page in a browser, and copy the two lines it gives you over the two font lines at the top of `look.css`.
 - `game.js`: all the gameplay, physics, AI, camera, stadium, crowd and rendering.
 - `players.js`: the old player table (stats, stronger foot, height). Only used for a team that isn't in `squads.js`.
 - `squads.js`: 52 national squads made from Lysander's player spreadsheet (don't edit by hand; changed names only, real names never go in the repo). Every squad in it is a team in the game, and everything a player has comes from it:
@@ -20,7 +23,7 @@ An 11-a-side 3D football game in one web page (Three.js), modelled on Super Liqu
 - `gloves.js`: the gloves and arms you see when you're in goal. Don't edit by hand: `gloves.py` rebuilds it (`blender --background --factory-startup --python gloves.py`, Blender 5.2; Work file: `build/gloves/gloves.blend`).
 - `hands.js`: the bare hands and arms for first-person penalties, fetched only when that view's on. Don't edit by hand: `hands.py` rebuilds it the same way (work file: `build/hands/hands.blend`).
 - `build.py`: inlines everything into one `build/index.html` for publishing as a single page.
-- `check3d.sh`: a syntax check of `game.js`, `players.js`, `squads.js`, `model.js`, `gloves.js` and `hands.js` (`node --check`); exits non-zero on an error.
+- `check3d.sh`: a syntax check of `game.js`, `look.js`, `players.js`, `squads.js`, `model.js`, `gloves.js` and `hands.js` (`node --check`); exits non-zero on an error.
 - Playwright test scripts, all in the top folder (pictures go to `shots/`):
   - `smoke.py`: crash test; exits 1 on a page error or a NaN ball, so it can gate a commit.
   - `pens.py`: penalties. `controls.py`: controls. `klab.py`: keeper save grid. `camtest.py`: cameras.
@@ -31,13 +34,14 @@ An 11-a-side 3D football game in one web page (Three.js), modelled on Super Liqu
   serves the game on port 8765 and three.js from that local copy.
 
 ## Rules (keep these)
-- **Palette:** only these 10 colours.
-  - `#181A1F` inkDark, `#F4EFE2` paperCream
-  - `#2E8B57` turfBase, `#257347` turfStripe, `#1B4D32` turfShadow
-  - `#E04836` kitVermilion, `#2B5B84` kitCobalt
-  - `#E5A93C` ochreGold, `#C86D51` terracottaWarm, `#8FA3B0` slateMist
+- **Look:** daylight, angular and simple: navy, white and yellow on green grass, the same on every screen. Only these colours (`PAL` in `game.js`, whose names are from the first look, and the top of `look.css`).
+  - `#1B3A66` navy: bars, letters, outlines. `#FFFFFF` white. `#FFD338` yellow: you, and whatever's picked
+  - `#2C66A8` blue: walls, a button under the mouse. `#9FD6F0` sky. `#A9BAC4` pale blue-grey: concrete, nets, what you can't press
+  - `#56A84B` and `#4B9A43` grass, `#2F6E37` the ground round it
+  - `#E04836` red: cards, a miss. `#2B5B84` deep blue: some of the fans
 
-  No gradients, rgb or hsl, pure black or pure white. Flat, matte look.
+  People and kits have their own colours (`KIT` in `game.js`), so changing the screens never changes a team.
+  Corners are cut at our angle (two up, one across), never rounded. Flat colour: no gradients, soft shadows or see-through panels. Each menu is one navy bar along the bottom, with a match going on behind it. Few words.
 - **Gameplay:** don't change gameplay, physics or balance unless asked. Visual work must not move the skeleton (reach, saves, heading all use it).
 - **Before changing:** plan first when Lysander says "plan". Build only when he says "go".
 - **After building:** test, then report what changed, what was tested and what's still weak.
@@ -45,6 +49,7 @@ An 11-a-side 3D football game in one web page (Three.js), modelled on Super Liqu
 - **Secrets:** never put secrets in the repo. The Meshy API was dropped: its free plan can't make models.
 
 ## Recently done
+- A new look: daylight colours, our own angular letters, a flag for every team, a match going on behind every menu.
 - Goal nets move (cloth-like panels).
 - The ball flies into the stand before a goal kick.
 - Keepers always face the pitch.

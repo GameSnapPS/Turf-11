@@ -2,7 +2,7 @@
 
 11-a-side football game in 3D for the browser. Built with Three.js.
 
-- `index.html`: the page, menus and styles
+- `index.html`: the page and menus. `look.css`: the styles. `look.js`: the flags and icons. `lettering.html`: makes our own letters
 - `game.js`: all the game code (AI, passing, shooting, keeper, ball physics, 3D drawing)
 - `players.js`: player stats you can edit (shooting for now: finishing, shot power, curve, long shots, composure)
 
