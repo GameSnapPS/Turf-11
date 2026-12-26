@@ -63,7 +63,7 @@ const CHARGE_FULL = .6;
 // on the ball: look: about how long he takes a touch and looks before he does anything; decide: seconds between decisions after that; misread: how far he
 // misjudges whether a pass gets through (seconds); keep: how much better a pass has to be than keeping it; flair: how often he takes his man on;
 // reach: how far he'll stretch for a pass meant for him; runs: how many forward runs at once; track: how well they run back and mark. settle: time to control the ball before shooting; react: delay before pressing a new ball carrier
-// pressing: somebody always goes to the ball, wherever it is, on every level. The level only changes how quick and how clean he is.
+// pressing: where and when they do it is pressBrain (its numbers are pr). The rest is how quick and how clean the man who goes to the ball is.
 // sprintFrom: distance beyond which the presser sprints; contain: how far off the ball he waits; stepIn: how often (per second) he steps in to try
 // to win it; still: how long you can stand still before he just comes and takes it; cover: how far behind him the second man stays (0: there isn't one)
 // (pressLine is only your own team-mates: how far up the pitch they close down by themselves, as a fraction of the pitch)
@@ -76,9 +76,9 @@ const CHARGE_FULL = .6;
 // the keeper coming out: go how far from his goal he'll come (units); gh how often he hesitates; gj how badly he judges who gets there first (s);
 // gs how good he is at taking it off somebody's feet; gb how long he takes to spread himself once he sees the shot coming (s); gf how often he brings a man down when he misses the ball
 const SKILL = {
-  easy:   { go: 300, gh: .45, gj: .2, gs: .58, gb: .3, gf: .3, far: 1, dare: .1, rest: 1.2, look: 1.1, decide: .5, misread: .11, flair: .3, reach: 38, runs: 2, track: .5,  keep: .022, settle: .7,  react: .42,  aim: .16,  corner: 42, need: .27, judge: .5, first: .12,  passErr: .055, powErr: .13, passVar: 75, tackle: 1.2,  tackleWin: .36, nick: .7,  slide: 0,   kr: .22, ke: 26, kt: .28, kp: 12, kc: .06, kg: .15, kd: .5, catch: 700, range: 530, speed: .915,  sprintFrom: 330, contain: 36, stepIn: .5,  still: .9, cover: 165, penGuess: .22, carrySprint: .45, touch: .85, smart: true, read: .35, help: 1 },
-  normal: { go: 460, gh: .15, gj: .1, gs: .74, gb: .2, gf: .24, far: .6, dare: .25, rest: .85, look: .85, decide: .36, misread: .07, flair: .6, reach: 42, runs: 2, track: 1, keep: .022, settle: .5,  react: .28, aim: .11, corner: 25, need: .29, judge: .25, first: .45, passErr: .03,  powErr: .07,  passVar: 50, tackle: 2, tackleWin: .45, nick: 1.2,  slide: .15, kr: .19, ke: 18, kt: .21, kp: 5, kc: .03, kg: .05, kd: .75, catch: 750, range: 610, speed: .975,  sprintFrom: 200, contain: 28, stepIn: 1.15, still: .6, cover: 125, penGuess: .34, carrySprint: .65, touch: .95, smart: true, read: .5, help: 2 },
-  hard:   { go: 550, gh: .06, gj: .06, gs: .84, gb: .14, gf: .18, far: .3, dare: .5, rest: .6, look: .68, decide: .28, misread: .05, flair: .85, reach: 50, runs: 3, track: 1,  keep: .022, settle: .38, react: .2, aim: .09, corner: 21, need: .28, judge: .1, first: .75, passErr: .02,  powErr: .045, passVar: 28, tackle: 3, tackleWin: .6,  nick: 1.8, slide: .45, kr: .17, ke: 15, kt: .19, kp: 3, kc: .02, kg: .03, kd: .85, catch: 855, range: 690, speed: 1,    sprintFrom: 100, contain: 23, stepIn: 1.8, still: .35, cover: 95, penGuess: .44, carrySprint: .72, touch: 1, smart: true, read: .55, help: 2 },
+  easy:   { pr: { odds: .1, lost: .25, cd: 22, idle: 4.5, long: 11, line: .04, gap: 130 }, go: 300, gh: .45, gj: .2, gs: .58, gb: .3, gf: .3, far: 1, dare: .1, rest: 1.2, look: 1.1, decide: .5, misread: .11, flair: .3, reach: 38, runs: 2, track: .5,  keep: .022, settle: .7,  react: .42,  aim: .16,  corner: 42, need: .27, judge: .5, first: .12,  passErr: .055, powErr: .13, passVar: 75, tackle: 1.2,  tackleWin: .36, nick: .7,  slide: 0,   kr: .22, ke: 26, kt: .28, kp: 12, kc: .06, kg: .15, kd: .5, catch: 700, range: 530, speed: .915,  sprintFrom: 330, contain: 36, stepIn: .5,  still: .9, cover: 165, penGuess: .22, carrySprint: .45, touch: .85, smart: true, read: .35, help: 1 },
+  normal: { pr: { odds: .3, lost: .5, cd: 15, idle: 3.5, long: 8.5, line: 0, gap: 90 }, go: 460, gh: .15, gj: .1, gs: .74, gb: .2, gf: .24, far: .6, dare: .25, rest: .85, look: .85, decide: .36, misread: .07, flair: .6, reach: 42, runs: 2, track: 1, keep: .022, settle: .5,  react: .28, aim: .11, corner: 25, need: .29, judge: .25, first: .45, passErr: .03,  powErr: .07,  passVar: 50, tackle: 2, tackleWin: .45, nick: 1.2,  slide: .15, kr: .19, ke: 18, kt: .21, kp: 5, kc: .03, kg: .05, kd: .75, catch: 750, range: 610, speed: .975,  sprintFrom: 200, contain: 28, stepIn: 1.15, still: .6, cover: 125, penGuess: .34, carrySprint: .65, touch: .95, smart: true, read: .5, help: 2 },
+  hard:   { pr: { odds: .55, lost: .75, cd: 10, idle: 2.8, long: 7, line: -.02, gap: 62 }, go: 550, gh: .06, gj: .06, gs: .84, gb: .14, gf: .18, far: .3, dare: .5, rest: .6, look: .68, decide: .28, misread: .05, flair: .85, reach: 50, runs: 3, track: 1,  keep: .022, settle: .38, react: .2, aim: .09, corner: 21, need: .28, judge: .1, first: .75, passErr: .02,  powErr: .045, passVar: 28, tackle: 3, tackleWin: .6,  nick: 1.8, slide: .45, kr: .17, ke: 15, kt: .19, kp: 3, kc: .02, kg: .03, kd: .85, catch: 855, range: 690, speed: 1,    sprintFrom: 100, contain: 23, stepIn: 1.8, still: .35, cover: 95, penGuess: .44, carrySprint: .72, touch: 1, smart: true, read: .55, help: 2 },
   team:   { go: 510, gh: .08, gj: .07, gs: .82, gb: .15, gf: .18, far: .7, dare: .2, rest: .8, look: .85, decide: .35, misread: .08, flair: .35, reach: 36, runs: 2, track: 0,  keep: .022, settle: .45, react: .3,  aim: .08, corner: 27, need: .38, judge: .2, first: .4,  passErr: .03,  powErr: .07, passVar: 40, tackle: 1.8, tackleWin: .5,  nick: 1.1, slide: .2,  kr: .16, ke: 13, kt: .18, kp: 3, kc: .02, kg: .03, kd: .85, catch: 800, range: 620, speed: 1,    pressLine: .62, sprintFrom: 220, contain: 34, stepIn: 1,   still: 1e9, cover: 0, penGuess: .35, carrySprint: .5,  touch: 1, smart: true, read: .65, help: 2 }
 };
 
@@ -589,7 +589,7 @@ function makeTeam(ti, idx, dir, away, skill, human, form) {
   // wide players and full backs are a little quicker than centre backs; everyone differs a little
   F.forEach((f, i) => T.players.push(makePlayer(T, i, f, rng, spd * POS_SPD[f.p] * (.97 + rng() * .06))));
   for (const p of T.players) p.st = statsFor(d, p);
-  nameTeam(T);
+  nameTeam(T); if (!T.sk.pressLine) { T.style = pressStyle(T); T.prs = { line: .44, on: false, hunt: 0, rest: 0, long: 0, wait: 0, turn: 0, side: 0, vary: rnd(.8, 1.25), blk: .31, lost: false, key: '', why: '' }; }
   return T;
 }
 // shooting stats (1 to 99): from the table in players.js if it has this player, otherwise a default for the position and the team's rating
@@ -824,12 +824,77 @@ function celebTick(p, dt) {
 // just won it, with a lot of them caught the wrong side of the ball: break quickly
 function wonIt(T) {
   const ba = toA(T, S.ball.x); let back = 0; for (const q of S.teams[1 - T.idx].players) if (!q.gk && toA(T, q.x) > ba + 20) back++;
-  T.fast = back <= 6 && ba < PW * .72 && T.sk.runs > 1 ? S.now + 6 : 0; T.runT = 0;
+  T.fast = back <= 6 && ba < PW * .72 && T.sk.runs > 1 ? S.now + 6 : 0; T.runT = 0; const O = S.teams[1 - T.idx]; if (O.prs) O.prs.lost = true;
 }
 // the score and the clock (the computer's side only): 1 chasing it late on, -1 looking after a lead
 function moodOf(T) {
   if (S.human === T.idx || !S.teams[1 - T.idx]) return 0; const d = T.score - S.teams[1 - T.idx].score, left = 1 - S.clock / S.matchLen;
   return d < 0 && left < .45 ? 1 : d > 0 && left < (d > 1 ? .4 : .2) ? -1 : 0;
+}
+// ---------- when the computer's team presses ----------
+// Most of the time they keep their shape: up to T.prs.line (how far from your goal, as a fraction of the pitch) one of them only shadows the ball from
+// a distance (T.shade), in the way of the middle; beyond it they close you down (aiPress). A press high up is something that's set off (pressBrain):
+//   lost: they've just lost it up there; touch: a bad touch; back: a ball played back; turn: he's facing his own goal; side: he's by the touchline
+//   idle: he's standing still with it; long: they've been knocking it about at the back for too long (these two always bring them out)
+// Three go: one to the ball, and two in the way of the nearest passes (T.lanes). It lasts a few seconds, then they drop off again.
+// The numbers for each level are pr in SKILL: odds: how often a chance to press is taken; lost: the same for having just lost it; cd: rest between
+// presses (s); idle, long: how long you're allowed (s); line: how much deeper they start; gap: how tight on the passes. T.style: -1 sits deep, 1 presses high.
+const pressStyle = T => {
+  let n = 0, k = 0; for (const p of T.players) if (!p.gk && p.pos !== 'CB') for (const s of ['sta', 'agg', 'qui', 'tac']) { const m = ST_MID[p.pos][s], v = p.st[s]; if (Number.isFinite(v)) { n += v - m; k++; } }
+  const back = T.form.filter(f => f.p === 'CB').length, up = T.form.filter(f => f.r === 'F').length; return clamp((k ? n / k * .13 : 0) + (up - 2) * .2 - (back > 2 ? .35 : 0) + STYLE0, -1, 1);
+};
+const STYLE0 = -.2;   // (so about a quarter of the teams press high, a quarter sit deep and the rest are in between)
+function pressBrain(T, own, dt) {
+  const q = T.prs, P = T.sk.pr, U = S.teams[1 - T.idx], b = S.ball, now = S.now, mood = moodOf(T), u = 1 - toA(T, b.x) / PW, hunting = now < q.hunt;
+  q.line = .44 - .08 * T.style - .07 * mood + P.line;
+  const man = own ? own.team === U ? own : null : b.intended && b.intended.team === U && now < b.intendedUntil ? b.intended : null;
+  if (S.phase !== 'play' || own && own.team === T) { q.hunt = 0; q.on = false; q.long = q.turn = q.side = 0; }
+  else if (man) {
+    q.on = u > q.line - (q.on ? .05 : 0);
+    const free = own && !own.holding, K = (mood > 0 ? .6 : 1) * (1 - .15 * T.style) * q.vary, idle = free ? now - (own.movedAt ?? now) : 0;
+    q.long = u < q.line ? q.long + (own && own.holding ? 0 : u < .25 ? dt : dt * .5) : Math.max(0, q.long - dt * 2); q.wait = Math.max(q.long / (P.long * K), idle / (P.idle * K));
+    q.turn = free && Math.cos(own.face) * U.dir < -.5 ? q.turn + dt : 0; q.side = free && Math.abs(own.y - CY) > PH / 2 - 125 ? q.side + dt : 0;
+    if (hunting) { if (u > q.line + .1) q.hunt = now; }
+    else if (q.hunt) { q.hunt = 0; q.rest = now + P.cd * rnd(.8, 1.25) / (1 + .3 * T.style); q.vary = rnd(.8, 1.25); q.long = 0; }
+    else {
+      const go = (why, t) => { q.hunt = now + t; q.why = why; }, near = r => T.players.filter(p => !p.gk && p.state === 'run' && hyp(p.x - b.x, p.y - b.y) < r).length;
+      let fresh = 0, n = 0; for (const p of T.players) if (p.role !== 'D' && !p.gk) { fresh += p.stamina; n++; }
+      const fit = clamp(.35 + .75 * fresh / (n || 1), .4, 1) * (mood > 0 ? 1.6 : mood < 0 ? .5 : 1) * (1 + .6 * T.style);
+      if (q.lost && free) { if (u < .55 && near(420) > 1 && Math.random() < P.lost * fit) go('lost', 5); q.lost = false; }
+      else if (u < q.line && q.wait > 1) go(idle > P.idle * K ? 'idle' : 'long', 7);
+      else if (u < q.line && now > q.rest) {
+        // one go at each chance (q.key), and only with somebody near enough to make something of it
+        const v = hyp(b.vx, b.vy), k = now - (man.badT ?? -9) < .7 ? ['touch', man.badT] : !own && b.vx * U.dir < -.6 * v && b.last && (b.last.x - man.x) * U.dir > 150 ? ['back', b.intendedUntil] : q.turn > .7 ? ['turn', own.gotBallAt] : q.side > .5 ? ['side', own.gotBallAt] : null;
+        if (k && k[0] + k[1] !== q.key) { q.key = k[0] + k[1]; if (near(560) && Math.random() < P.odds * fit) go(k[0], rnd(4.3, 5.7)); }
+      }
+    }
+  }
+  // the whole team comes up behind a press, and drops off after it: neither happens at once
+  q.blk += ((now < q.hunt ? .44 : .31 + .06 * T.style + .04 * mood) - q.blk) * (1 - Math.exp(-dt / 1.3));
+}
+// nobody's pressing: a forward (or a midfielder, if they've none near) keeps an eye on the ball
+function pickShade(T, x, y) {
+  let best = null, bd = 1e9; for (const p of T.players) { if (p.gk || p.role === 'D' || p.state !== 'run') continue; const d = hyp(p.x - x, p.y - y) + (p.role === 'F' ? 0 : 260) + (toA(T, p.x) > toA(T, x) + 20 ? 120 : 0) - (p === T.lastShade ? 90 : 0); if (d < bd) { bd = d; best = p; } }
+  T.shade = T.lastShade = best;
+}
+function aiShade(p) {
+  const T = p.team, q = T.prs, b = S.ball, o = b.owner, m = o || b.intended; if (!m) { p.dvx = p.dvy = 0; return; }
+  const x = o ? b.x : m.x, y = o ? b.y : m.y, u = 1 - toA(T, x) / PW, gx = ownGoalX(T) - x, gy = CY - y, gl = hyp(gx, gy) || 1, d = hyp(x - p.x, y - p.y);
+  const off = lerp(440, 215, clamp((u - .15) / Math.max(.05, q.line - .15), 0, 1)) * (1 - .4 * clamp(q.wait - .4, 0, .6) / .6), tx = x + gx / gl * off, ty = y + gy / gl * off * 1.15;   // (he edges up as you take longer)
+  const at = o ? (o.vx * (p.x - o.x) + o.vy * (p.y - o.y)) / (d || 1) : 0; moveTo(p, tx, ty, false);
+  const s = hyp(p.dvx, p.dvy), cap = RUN * p.spd * (at > 60 && d < 260 || hyp(tx - p.x, ty - p.y) > 300 ? 1 : .68); if (s > cap) { p.dvx *= cap / s; p.dvy *= cap / s; }
+  p.faceTo = Math.atan2(y - p.y, x - p.x);
+  if (o && d < 34 && p.tackleCD <= 0 && Math.random() < (p.sk || T.sk).tackle / 60) startTackle(p, (x - p.x) / (d || 1), (y - p.y) / (d || 1));   // (you've run it into him)
+}
+// the two who go with the presser: in the way of the two nearest passes. The ball back to the keeper is left on
+function pressLanes(T, m) {
+  const L = T.lanes = [], to = m.team.players.filter(r => r !== m && !r.gk && r.state === 'run').map(r => ({ r, d: hyp(r.x - m.x, r.y - m.y) })).filter(c => c.d > 70 && c.d < 700).sort((a, c) => a.d - c.d).slice(0, 2);
+  for (const { r, d } of to) {
+    const g = Math.min(T.sk.pr.gap, d * .4), x = r.x + (m.x - r.x) / d * g, y = r.y + (m.y - r.y) / d * g; let bq = null, bd = 850;
+    for (const p of T.players) { if (p.gk || p.pos === 'CB' || p.state !== 'run' || p === T.presser || p === T.cover || p === T.chaser || L.some(l => l.p === p)) continue; const e = hyp(p.x - x, p.y - y) - (T.laneP && T.laneP.includes(p) ? 60 : 0); if (e < bd) { bd = e; bq = p; } }
+    if (bq) L.push({ p: bq, x, y });
+  }
+  T.laneP = L.map(l => l.p);
 }
 function teamContext(dt) {
   const b = S.ball, own = b.owner;
@@ -842,13 +907,13 @@ function teamContext(dt) {
     if (T.oppHas && !wasOpp) T.lostAt = S.now;
     // which side they keep coming down (-1 to 1): it takes about a minute to notice, and the better levels lean that way
     if (T.oppHas && S.phase === 'play' && toA(S.teams[1 - T.idx], b.x) > PW * .45) T.hab = (T.hab || 0) + (clamp((b.y - CY) / 600, -1, 1) - (T.hab || 0)) * dt * .035;
-    T.chaser = T.presser = T.cover = null; T.guards = null; backLine(T);
+    T.chaser = T.presser = T.cover = T.shade = T.lanes = null; T.guards = null; backLine(T); if (T.prs) pressBrain(T, own, dt);
     // the deepest outfield player of the other side: our forwards don't stand beyond it
     let line = 0; for (const q of S.teams[1 - T.idx].players) if (!q.gk) line = Math.max(line, toA(T, q.x));
     T.oppLine = line;
     if (S.phase === 'play' || S.phase === 'restart') teamBrain(T);
     let ctl = S.human === T.idx ? T.ctl : null;
-    if (S.phase !== 'play') continue;
+    if (S.phase !== 'play') continue; const hunt = T.prs && S.now < T.prs.hunt, soft = T.prs && !hunt && !T.prs.on;
     if (!own) {
       if (b.intended && b.intended.team === T && S.now < b.intendedUntil) {
         // meet the pass just before it arrives, unless an opponent could get to it first: then go and get it early
@@ -871,13 +936,17 @@ function teamContext(dt) {
         const rc = interceptFor(ctl).t;
         if (rc < bt + .35) continue;
       }
-      T.chaser = best; T.chaseP = bp;
+      // a pass of yours that nobody's going to cut out: they don't chase it round your own half
+      const to = T.prs && b.intended && b.intended.team !== T && S.now < b.intendedUntil ? b.intended : null;
+      if (to && soft && bt > interceptFor(to).t - .05) { pickShade(T, to.x, to.y); continue; }
+      T.chaser = best; T.chaseP = bp; if (to && hunt) pressLanes(T, to);
     } else if (T.oppHas && !own.holding) {
+      if (soft && !inDanger(T, own.x, own.y)) { pickShade(T, own.x, own.y); continue; }
       // the presser is whoever can get across the carrier's path soonest (someone in front of them, not someone chasing from behind)
       let best = null, bd = 1e9, second = null, sd = 1e9; const box = inDanger(T, own.x, own.y), mine = S.human === T.idx && !box;
       for (const p of T.players) {
         if (p.gk || p.state !== 'run' || p === ctl) continue;
-        const d = interceptFor(p).t - (p === T.lastPresser ? .25 : 0) + (mine && p.pos === 'CB' && (hyp(p.x - own.x, p.y - own.y) > 90 || toA(T, p.x) > toA(T, own.x)) ? 1.3 : 0);   // (your centre backs don't go chasing out)
+        const d = interceptFor(p).t - (p === T.lastPresser ? .25 : 0) + (mine && p.pos === 'CB' && (hyp(p.x - own.x, p.y - own.y) > 90 || toA(T, p.x) > toA(T, own.x)) ? 1.3 : 0) + (T.prs && p.pos === 'CB' && toA(T, own.x) > PW * .45 ? 1.3 : 0);   // (centre backs don't go chasing out)
         if (d < bd) { second = best; sd = bd; best = p; bd = d; } else if (d < sd) { second = p; sd = d; }
       }
       if (ctl) {
@@ -885,7 +954,7 @@ function teamContext(dt) {
       }
       else if (T.sk.cover) T.cover = second;
       if (mine && T.cover && T.cover.pos === 'CB') T.cover = null;   // (he stays in the line behind them)
-      T.presser = T.lastPresser = best; setGuards(T, own, ctl);
+      T.presser = T.lastPresser = best; setGuards(T, own, ctl); if (hunt) pressLanes(T, own);
     }
   }
 }
@@ -1103,12 +1172,14 @@ function aiTick(p, dt) {
   const T = p.team, b = S.ball;
   if (p.gk) { aiKeeper(p, dt); return; }
   if (b.owner === p) { aiCarrier(p, dt); return; }
+  if (T.shade === p) { aiShade(p); return; }
   if (T.chaser === p) { const c = T.chaseP; moveTo(p, c.x, c.y, hyp(c.x - p.x, c.y - p.y) > 70); return; }
   if (p.autoUntil > S.now && p.autoT) { moveTo(p, p.autoT.x, p.autoT.y, true); return; }
   const oppBall = b.owner && b.owner.team !== T;
   if (T.presser === p && oppBall) { aiPress(p, dt); return; }
   if (T.cover === p && oppBall) { aiCover(p); return; }
   if (T.guards && oppBall) { const g = T.guards.find(g => g.p === p); if (g) { moveTo(p, g.x, g.y, hyp(g.x - p.x, g.y - p.y) > 30); p.faceTo = Math.atan2(b.y - p.y, b.x - p.x); return; } }
+  if (T.lanes) { const g = T.lanes.find(g => g.p === p); if (g) { const d = hyp(g.x - p.x, g.y - p.y); moveTo(p, g.x, g.y, d > 90); p.faceTo = Math.atan2(b.y - p.y, b.x - p.x); return; } }
   if (p.job && T.att) { doJob(p); return; }
   // jog back into shape; only sprint when well out of position (and later still on the easier levels)
   // walk when nearly in place, jog when a bit out, sprint only when well out of position (later still on the easier levels)
@@ -1137,7 +1208,7 @@ function homePos(p) {
   let back, depth, width, shift; const att = T.hasBall || T.att, def = T.oppHas || (!att && S.teams[1 - T.idx].att);   // (a pass on its way to a team-mate still counts as having it)
   const mood = moodOf(T) * PW * .035;
   if (att) { back = clamp(ba - PW * .37, PW * .1, PW * .5) + mood; depth = PW * .5; width = PH * .86; shift = .16; }
-  else if (def) { back = clamp(ba - PW * .27, Math.max(PW * .055, Math.min(PW * .15, ba - 120)), PW * .42) + Math.max(0, mood); depth = PW * .3; width = PH * .58; shift = .37; }   // the back line holds around the edge of the box
+  else if (def) { back = clamp(ba - PW * .27, Math.max(PW * .055, Math.min(PW * .15, ba - 120)), PW * (T.prs ? T.prs.blk : .42)) + (T.prs ? 0 : Math.max(0, mood)); depth = PW * .3; width = PH * .58; shift = .37; }   // the back line holds around the edge of the box
   else { back = clamp(ba - PW * .3, PW * .08, PW * .45); depth = PW * .38; width = PH * .72; shift = .26; }
   if (def && S.human === T.idx && p.pos === 'CB') shift = .24;   // (your centre backs stay in the middle when it's out wide)
   let a = back + (f.x - T.span.lo) / T.span.len * depth, y = CY + (f.y - .5) * width + (b.y - CY) * shift;
@@ -1180,21 +1251,23 @@ function aiPress(p, dt) {
   // a moment to react to the new ball carrier before closing them down
   const box = inDanger(T, o.x, o.y); if (S.now - T.lostAt < sk.react * (box ? .4 : 1)) { p.dvx = p.vx * .9; p.dvy = p.vy * .9; return; }
   const gx = ownGoalX(T), gdx = gx - b.x, gdy = CY - b.y, gl = hyp(gdx, gdy) || 1, d = hyp(b.x - p.x, b.y - p.y);
-  // they close the ball down everywhere (your own team-mates only in the zone they press in: further up they shadow it from a distance)
+  // just past the line where they start he holds off a bit more, and gets tighter the further you come
+  const q = T.prs, ez = q && S.now >= q.hunt ? 1 - clamp((1 - toA(T, o.x) / PW - q.line) / .13, 0, 1) : 0, hold = sk.contain + 45 * ez;
+  // (your own team-mates only close down in the zone they press in: further up they shadow it from a distance)
   const engaged = !sk.pressLine || toA(T, o.x) < sk.pressLine * PW || d < 150;
   // standing still with it: no need to wait for a mistake, he goes in and takes it
   const still = S.now - (o.movedAt ?? S.now) > sk.still;
   // near their own goal nobody waits: get to him and get in the way of the shot
   const danger = box || !sk.pressLine && toA(T, o.x) < 620 && Math.abs(o.y - CY) < 420;
-  const off = !engaged ? 210 : still || p.stepUntil > S.now ? 2 : danger ? sk.contain * .4 : sk.contain;
+  const off = !engaged ? 210 : still || p.stepUntil > S.now ? 2 : danger ? sk.contain * .4 : hold;
   const tx = b.x + o.vx * .3 + gdx / gl * off, ty = b.y + o.vy * .3 + gdy / gl * off;
   // sprint to close down from far away, or to chase a carrier who is getting away (never on Easy)
   const away = (o.vx * (o.x - p.x) + o.vy * (o.y - p.y)) / (d || 1);
-  moveTo(p, tx, ty, engaged && (box && d > 45 || hyp(tx - p.x, ty - p.y) > sk.sprintFrom || (sk.sprintFrom < 1e8 && away > 60 && d > sk.contain + 25)));
+  moveTo(p, tx, ty, engaged && (box && d > 45 || hyp(tx - p.x, ty - p.y) > sk.sprintFrom || (sk.sprintFrom < 1e8 && away > 60 && d > hold + 25)));
   if (!engaged) { const s = hyp(p.dvx, p.dvy), cap = RUN * .8 * p.spd; if (s > cap) { p.dvx *= cap / s; p.dvy *= cap / s; } p.sprinting = false; return; }
   // wait off the ball, then every so often step in to try and win it; if the carrier runs straight at you, stand your ground
   const at = (o.vx * (p.x - o.x) + o.vy * (p.y - o.y)) / (d || 1);
-  if (p.stepUntil < S.now && ((d < sk.contain + 30 && Math.random() < sk.stepIn * dt) || (at > 120 && d < sk.contain + 60))) p.stepUntil = S.now + rnd(.35, .6);
+  if (p.stepUntil < S.now && ((d < hold + 30 && Math.random() < sk.stepIn * (1 - .55 * ez) * dt) || (at > 120 && d < sk.contain + 60))) p.stepUntil = S.now + rnd(.35, .6);
   if (p.tackleCD > 0) return;
   const bd = d || 1;
   if (bd < 30 && Math.random() < sk.tackle * (still ? 2.5 : box ? 2.1 : danger ? 1.6 : 1) * dt) startTackle(p, (b.x - p.x) / bd, (b.y - p.y) / bd);
@@ -3014,7 +3087,7 @@ function gainBall(p) {
 function heavyTouch(p) {
   const b = S.ball, a = p.face + rnd(-.8, .8), sp = rnd(70, 150);
   b.vx = p.vx * .6 + Math.cos(a) * sp; b.vy = p.vy * .6 + Math.sin(a) * sp; b.vz = rnd(10, 50);
-  b.intended = null; p.kickCD = .22; S.stats.heavy++; sfx('thud', .5);
+  b.intended = null; p.kickCD = .22; S.stats.heavy++; p.badT = S.now; sfx('thud', .5);
 }
 function deflect(p) {
   const b = S.ball; let nx = b.x - p.x, ny = b.y - p.y; const d = hyp(nx, ny) || 1; nx /= d; ny /= d;
