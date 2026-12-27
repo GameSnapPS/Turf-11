@@ -7,6 +7,7 @@ them off. Code: the "touch" block in game.js (`TCH`), and `#touch` in index.html
 - **Buttons:** Pass, Shoot (says Slide when they have the ball), Sprint. They act exactly like the keys. Holding Sprint is like tapping it
   steadily (about 200 against 160 for a normal run); tapping fast is still quickest (about 240).
 - **Penalties:** tap and hold anywhere to shoot. In goal, drag anywhere: the gloves move as the finger does, from where they are.
+- **Tactics:** a button at the top right, below the other two if you hold the phone upright ([[Tactics]]).
 - **Scenes:** the controls go away, and taps in the first .7 s don't skip, so a thumb still going from the match can't.
 - **Upright or sideways:** both work. Upright the camera is further back and the minimap is at the top.
 - **Full screen:** a button on the menu and pause screens, where the browser allows it (iPhones don't).

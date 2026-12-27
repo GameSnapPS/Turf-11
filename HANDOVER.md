@@ -8,12 +8,12 @@ An 11-a-side 3D football game in one web page (Three.js), modelled on Super Liqu
 ## Files
 - `index.html`: the page: menus, settings, and the score and key bar in a match. It loads `look.css`, `look.js`, `players.js`, `squads.js`, `crowd.js`, `model.js`, `gloves.js` and `game.js`.
 - `look.css`: every style. The colours are at the top. `--u` is one step of size: it's 1px on a normal window and grows on a big screen, so write new sizes as `calc(var(--u)*n)`.
-- `look.js`: the flags (`FLAGS`, one small drawing for each team code, so a new team needs one), the sound icons, the cup, and the shapes of the name that's painted on the pitch.
+- `look.js`: the flags (`FLAGS`, one small drawing for each team code, so a new team needs one), the sound icons, and the shapes of the name that's painted on the pitch.
 - `lettering.html`: makes our own letters, the fonts "Turf 11" and "Turf 11 Clock". Change a letter there, open the page in a browser, and copy the two lines it gives you over the two font lines at the top of `look.css`.
 - `game.js`: all the gameplay, physics, AI, camera, stadium, crowd and rendering.
 - `players.js`: the old player table (stats, stronger foot, height). Only used for a team that isn't in `squads.js`.
 - `squads.js`: 52 national squads made from Lysander's player spreadsheet (don't edit by hand; changed names only, real names never go in the repo). Every squad in it is a team in the game, and everything a player has comes from it:
-  - The first 11 of each squad start. The other 5 are for substitutes, which aren't in the game yet. `cel` (celebration) isn't used yet either.
+  - The first 11 of each squad start. The other 5 are the substitutes: you can bring them on in any full match (`cuMen`, "Tactics" in `README.md`). `cel` (celebration) isn't used yet.
   - Shape and shirt numbers: `PLACE` and `formOf` in `game.js` turn each position into a spot on the pitch. Keep the position names (GK, FB, CB, CM, WM, ST): the AI goes by them.
   - Stats and traits: `statsFor`, `ST_MID`, `ownSkill`, `aimK`, `stK`. They only multiply what the level of play (`SKILL`) already does: 1 for an average player in his position, a bit more or less for the rest. Each player has his own copy of his team's level (`p.sk`).
   - Looks: `lookLike`, `HAIRSHAPE`, `BEARD` (facial hair, painted on), `MD.band` (headband), `uGirth` (build: skin deep, the skeleton doesn't change).
@@ -50,6 +50,9 @@ An 11-a-side 3D football game in one web page (Three.js), modelled on Super Liqu
 - **Secrets:** never put secrets in the repo. The Meshy API was dropped: its free plan can't make models.
 
 ## Recently done
+- Three cups, each with its own shape, bracket, scenes and trophy: the World Cup (32 teams), the Euros (16) and the Copa América (8). Full matches or a shoot-out every round, saved as you go. How they work: "Cups" in `README.md`.
+- Tactics in any full match: your shape, who plays where, substitutes and three settings, on a board you get to with the button at the top right, T, the pause menu or a cup's bracket. How they work: "Tactics" in `README.md`.
+- A match starts about three times faster: the players' shader isn't built again each time (`GONE`), and the shirts and banners are painted in memory (`INMEM`).
 - A new look: daylight colours, our own angular letters, a flag for every team, a match going on behind every menu.
 - Goal nets move (cloth-like panels).
 - The ball flies into the stand before a goal kick.
@@ -60,6 +63,6 @@ An 11-a-side 3D football game in one web page (Three.js), modelled on Super Liqu
 - New player body (Blender, one smooth skinned mesh).
 
 ## Open ideas, not started
-- Clubs, substitutes and each player's own celebration (from Lysander's player spreadsheet).
+- Clubs and each player's own celebration (from Lysander's player spreadsheet).
 - A better head shape, curly hair volume, finer boots and hands.
 - Restyle the ball boys to match the players.

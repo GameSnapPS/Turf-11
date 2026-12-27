@@ -10,6 +10,8 @@ An 11-a-side 3D football game that runs in a web page. Built by Lysander with Cl
 - [[Animations]]
 - [[Referee and fouls]]
 - [[Camera and stadium]]
+- [[Cups]]
+- [[Tactics]]
 
 ## Working on it
 - [[How we work]]

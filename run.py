@@ -66,27 +66,30 @@ PENS_FUZZ = r'''() => {
   return res;
 }'''
 
+# the three cups, both ways of playing each: the AI plays your matches too, and at every step it's what the save says it is
 CUP_TEST = r'''() => {
-  const JL = window.JL, S = JL.S, log = [];
-  JL.startCup(10);
-  for (let r = 0; r < 3; r++) {
-    const C = S.cup; if (C.out || C.champion >= 0) break;
-    const opp = JL.cupMyMatch();
-    JL.beginMatch(C.me, opp, 'cup'); S.matchLen = 60;
-    // let the AI play for the human team too
-    S.human = -1;
-    let steps = 0;
-    while (!['full'].includes(S.phase) && steps < 60 * 400) {
-      if (S.phase === 'pens') S.human = 0;
-      if (S.phase === 'pens' && S.pens && S.pens.humanShoots && S.pens.stage === 'aim' && S.pens.t > .6) { JL.pressed.KeyJ = true; JL.keys.KeyJ = true; }
-      if (S.phase === 'pens' && S.pens && S.pens.charging && S.pens.power > .7) { JL.keys.KeyJ = false; JL.released.KeyJ = true; }
-      JL.step(JL.DT); steps++;
+  const JL = window.JL, S = JL.S, CU = JL.CU, out = [];
+  for (const cup of JL.CUK) for (const pens of [false, true]) {
+    const log = []; CU.cup = cup; CU.pens = pens; JL.cuGo('pick'); const B = JL.cuDrawUp(JL.TEAMS.findIndex(t => JL.CUPS[cup].ok(t.c))), n = B.rd[0].flat();
+    while (!B.out && B.champ < 0) {
+      const r = B.r, opp = JL.cuOpp(); JL.cuGo('match'); S.matchLen = 60;
+      if (!pens) S.human = -1;
+      let steps = 0;
+      while (S.phase !== 'full' && steps < 60 * 400) {
+        if (S.phase === 'pens') S.human = 0;
+        if (S.phase === 'pens' && S.pens && S.pens.humanShoots && S.pens.stage === 'aim' && S.pens.t > .6) { JL.pressed.KeyJ = true; JL.keys.KeyJ = true; }
+        if (S.phase === 'pens' && S.pens && S.pens.charging && S.pens.power > .7) { JL.keys.KeyJ = false; JL.released.KeyJ = true; }
+        JL.step(JL.DT); steps++;
+      }
+      JL.keys.KeyJ = false; if (S.phase !== 'full') { log.push('it never ended'); break; }
+      const o = CU.save.on[JL.cuKey()], same = B.champ >= 0 ? !o : !!o && JSON.stringify(JL.cuPack(JL.cuUnpack(o))) === JSON.stringify(JL.cuPack(B));
+      log.push({ round: JL.cuRound(r), opp: JL.TEAMS[opp].c, phase: S.phase, score: S.teams.map(t => t.score), pens: S.pens && S.pens.kicks ? S.pens.kicks.map(k => k.map(x => x ? 1 : 0).join('')) : null, title: document.getElementById('rsInfo').textContent, saved: same });
     }
-    log.push({ round: r, opp: JL.TEAMS[opp].c, phase: S.phase, score: S.teams.map(t => t.score), pens: S.pens ? S.pens.kicks.map(k => k.map(x => x ? 1 : 0).join('')) : null, title: document.getElementById('rsInfo').textContent });
-    JL.showCup();
+    JL.cuGo('bracket');
+    out.push({ cup, pens, teams: new Set(n).size, allowed: n.every(i => JL.CUPS[cup].ok(JL.TEAMS[i].c)), log, out: B.out, champion: B.champ >= 0 ? JL.TEAMS[B.champ].c : null, rounds: B.rd.map(r => r.map(p => p.map(i => JL.TEAMS[i].c).join('v'))), title: document.getElementById('cuH').textContent, sub: document.getElementById('cuP').textContent });
+    JL.quitToMenu();
   }
-  const C = S.cup;
-  return { log, out: C.out, champion: C.champion >= 0 ? JL.TEAMS[C.champion].c : null, rounds: C.rounds.map(r => r.map(p => p.map(i => JL.TEAMS[i].c).join('v'))), cupTitle: document.getElementById('cupTitle').textContent, cupSub: document.getElementById('cupSub').textContent };
+  return out;
 }'''
 
 async def main():

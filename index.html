@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Turf 11</title>
-<meta name="claude:search" content="Turf 11 is an eleven-a-side 3D football (soccer) game for the browser, in daylight colours: yellow, white and blue. Pick a flag, then play a friendly, an eight-team knockout cup or a penalty shootout against the computer, with the keyboard or by touch on a phone. It has assisted passing, curled and power shots, diving goalkeepers, fouls and cards, first-person penalties, replays and a minimap.">
+<meta name="claude:search" content="Turf 11 is an eleven-a-side 3D football (soccer) game for the browser, in daylight colours: yellow, white and blue. Pick a flag, then play a friendly, a penalty shootout or a knockout cup against the computer: a 32-team World Cup, the Euros or the Copa América (full matches, or a shootout in every round), with the keyboard or by touch on a phone. It has tactics and substitutes you can change during a match, assisted passing, curled and power shots, diving goalkeepers, fouls and cards, first-person penalties, replays and a minimap.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Semi+Condensed:wght@600;800&display=swap" rel="stylesheet">
@@ -25,6 +25,7 @@
 </div>
 <div id="pdots" class="hidden"></div>
 <div id="tr" class="hidden">
+  <button class="ib hidden" id="bTac" aria-pressed="false">Tactics</button>
   <button class="ib" id="bSnd" title="Sound on or off" aria-label="Sound on or off"></button>
   <button class="ib" id="bPause" title="Pause (Esc)" aria-label="Pause"><svg viewBox="0 0 18 20" width="18" height="20" aria-hidden="true" fill="currentColor"><path d="M1 0H7V20H1ZM11 0H17V20H11Z"/></svg></button>
 </div>
@@ -57,13 +58,27 @@
 <!-- flags -->
 <div id="sPick" class="scr hidden">
   <div class="grid" id="pkGrid"></div>
-  <div class="bar"><h2 id="pkTitle">Pick your team</h2><span class="sp"></span><button class="do" id="pkBack">Back</button><button class="do" id="pkRand">Random</button><button class="go" id="pkGo" disabled>Next</button></div>
+  <div class="bar"><h2 id="pkTitle">Pick your team</h2><p id="pkNote"></p><span class="sp"></span><button class="do" id="pkBack">Back</button><button class="do" id="pkRand">Random</button><button class="go" id="pkGo" disabled>Next</button></div>
 </div>
 
-<!-- cup -->
+<!-- the cups: the shape between their screens, the round (under the score), the buttons over the three trophies, and the bar -->
+<canvas id="cuWipe" class="hidden" aria-hidden="true"></canvas>
+<div id="cuRd" class="hidden"></div>
 <div id="sCup" class="scr hidden">
-  <div id="bracket"></div>
-  <div class="bar"><h2 id="cupTitle">The cup</h2><p id="cupSub"></p><span class="sp"></span><button class="do" id="cupQuit">Back to menu</button><button class="go" id="cupGo">Play</button></div>
+  <div id="cuSpots" class="hidden" role="group" aria-label="Cups"></div>
+  <div class="bar"><h2 id="cuH"></h2><p id="cuP"></p><div class="ch" id="cuHow" role="group" aria-label="How to play it"><button data-v="">Full matches</button><button data-v="1">Penalties</button></div><span class="sp"></span><div id="cuB"></div></div>
+</div>
+
+<!-- tactics: the pitch and the players are in the 3D picture, with a button over each of them -->
+<div id="sTac" class="scr hidden">
+  <div id="tacMen" role="group" aria-label="Players"></div>
+  <div id="tacBox">
+    <div class="rw"><span class="sl">Back line</span><div class="ch" data-k="l" role="group" aria-label="Back line"></div></div>
+    <div class="rw"><span class="sl">Without the ball</span><div class="ch" data-k="p" role="group" aria-label="Without the ball"></div></div>
+    <div class="rw"><span class="sl">With the ball</span><div class="ch" data-k="a" role="group" aria-label="With the ball"></div></div>
+    <p class="msg" id="tacSay" aria-live="polite"></p>
+  </div>
+  <div class="bar"><h2>Tactics</h2><div class="ch" id="tacForm" role="group" aria-label="Shape"></div><span class="sp"></span><button class="do hidden" id="tacReset">Reset</button><button class="go" id="tacDone">Done</button></div>
 </div>
 
 <!-- keys -->
@@ -95,7 +110,7 @@
 <!-- pause -->
 <div id="sPause" class="scr hidden">
   <p class="word">Paused</p>
-  <div class="bar"><span class="sp"></span><button class="do" id="psQuit">Quit to menu</button><button class="do tonly fsb">Full screen</button><button class="do" id="psCtl">Settings</button><button class="do" id="psRestart">Restart</button><button class="go" id="psResume">Resume</button></div>
+  <div class="bar"><span class="sp"></span><button class="do" id="psQuit">Quit to menu</button><button class="do tonly fsb">Full screen</button><button class="do" id="psCtl">Settings</button><button class="do" id="psRestart">Restart</button><button class="do hidden" id="psTac">Tactics</button><button class="go" id="psResume">Resume</button></div>
 </div>
 
 <!-- full time -->

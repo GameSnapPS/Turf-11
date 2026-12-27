@@ -132,3 +132,54 @@ takes the restart (rolls it, for a corner), and the first ball is fetched back w
 - Goal kick: the keeper catches it, walks to the six-yard box, puts it down, steps back and looks up the pitch, then kicks it off
   the ground. The camera comes down low and close on him for this ("Goal-kick scenes" in Settings: Always, Sometimes or Off).
   Click, tap or press Space or Enter to skip.
+
+## Cups
+
+"Cup" on the title screen: the World Cup (32 teams, five rounds), the Euros (16 teams, four rounds) and the Copa América (8 teams, three rounds). If you lose
+you're out. They're one block in `game.js`, starting at "the cups".
+
+- **Who can play** (`CUPS`): everyone in the World Cup, European teams in the Euros (`CU_EU`), and in the Copa América all six from South America (`CU_SA`) with two
+  guests from further north (`CU_NA`). A new team in the game has to go in one of those lists as well.
+- **Two ways to play each one**: full matches (a draw goes to penalties), or penalties, where every round is a shoot-out. You can have one of each on the go, six in all.
+- **Saving**: after every round, in the browser (`jl-cup`), and "Carry on" brings it back. Leave during a match and you start that match again. Teams are
+  saved by their codes, and a save that doesn't add up is thrown away (`cuUnpack`).
+- **The draw** (`cuDrawUp`): your team and the others, the better ones more often. The best are kept apart: the top two can only meet in the final, the top four
+  in the semi-finals, and so on. The matches you're not in are worked out from the teams' ratings (`simMatch`, `simPens`). Your own matches are at the level
+  you picked, with nothing changed behind your back.
+- **Each cup has its own shape** (`kind`): rings for the World Cup, squares for the Euros, zigzags for the Copa América. Eleven mowers cut it into the pitch, its trophy's
+  made of it, and it closes over the picture between one part and the next (`cuWipe`). The colours are the same everywhere.
+- **Its parts** (`CUP`): pick, team, open, bracket, tactics, walk, match, lift, lost. `cuGo` goes to one, `cuCutTo` does it with the wipe.
+- **The brackets**: the World Cup's lies on the grass, in from both goal lines to the cup in the middle. The Euros' goes from one goal to the cup in the other. The Copa
+  América's hangs in the stand as banners.
+- **Its scenes** (`CUS`) are made like the ends of a shoot-out (`ENDS`): `init` puts everyone in place, `tick` moves them, `cam` films it. Lose the final and your captain
+  walks past the cup, whichever one it is.
+  - World Cup: the teams walk out between two enormous flags. Win it and you hold to lift the cup, or let go early to tease the others.
+  - Euros: the teams line up in front of a wall of cards that turns into your flag. Win it and every press passes the cup on, till all eleven have lifted it.
+  - Copa América: they run out through a storm of paper, with the drums going. Win it and you're carried round on two team-mates' shoulders, and every press bangs the drum.
+- **The trophies** (`cuTrophy`) are our own: eleven gold blades of grass, a square silver cup with long straight handles, and a silver bowl with a zigzag rim. Every
+  round you win polishes one more of the bands.
+- The fans wave their countries' real flags in a cup (`cuFans`). Another cup would be one more line in `CUPS`, with its own shape, bracket, trophy and scenes.
+
+## Tactics
+
+Only for your team, in any full match: a friendly, or a cup with full matches. There's a "Tactics" button at the top right while you play, a key (T, `tac` in `PRESETS`) and a button in
+the pause menu, and in a cup it's on the bracket next to "Play". In `game.js` they come right after the cups.
+
+- **When** (`cuTacAsk`, `cuTacTime`): straight away. If a goal, a replay, a foul or a penalty is being shown or settled, or a shot's on its way, it opens as soon as that's over: the button's
+  yellow until then, and pressing it again calls it off. Afterwards the match stands still for .8 seconds (`TQ.hold`) before it goes on, or you're back in the pause menu if you came from there.
+- **How long they last**: the shape, the settings and who plays where stay. In a cup that's as long as the cup does, and they're saved with it (`CU.B.tac`). In a friendly every team keeps
+  its own until the page is closed (`FRT`). A substitution is only for that match: in the next one whoever went off starts again (`T.inFor`, `cuAfter`). Before the first kick nobody's
+  a substitute yet, so there you just change who starts.
+- **The board** (`cuBoard`): a pitch marked out on the grass, with your players standing where they'll play and the substitutes below. A match that's waiting is put aside
+  meanwhile, and comes back exactly as it was (`cuAside`, `cuBackTo`). It's one of the cups' parts, so in a friendly the cups are switched on just for this (`CU.fr`).
+- **Shapes** (`SHAPES`): five of them, and the team's own as well if it isn't one of the five. `cuFitIn` works out who goes where in a new shape, so it asks the least of everyone.
+- **Substitutes**: the five who don't start. You can use all of them, but someone who's gone off can't come back in that match. Nobody's made anew for it (`cuBringIn`): he takes over
+  from the man he's on for, on the spot, so whoever has the ball still has it. He comes on fresh, and the yellow card goes off with the man who got it.
+- **Three settings**, each with three choices (`TACS` has the words on the screen). `T.tac` holds -1, 0 or 1 for each of them, or is null if you haven't touched any, and then
+  the game plays exactly as it does everywhere else. The computer's teams never have them.
+  - Back line (`cuLine`): about five metres further back or further up, never past the ball.
+  - Without the ball (`cuOrders`, `cuBlock`): **hold shape** drops back about four metres more, stays closer together and only runs back if the ball's got past them. **Press** sends two men
+    to the ball instead of one, and whoever's near goes to somebody it could be passed to and stands in the way of that (`cuMarks`). Never the centre backs.
+  - With the ball (`cuForward`): **stay back** keeps the full backs at home and one run at a time. **Get forward** sends the full backs and the midfielders up, with a third run.
+  - Measured with a simple test player, against Normal. Press: the ball's back after 3.1 seconds instead of 4.1, and it costs them a lot more running. Hold shape: the other team gets a
+    shot in 9% of its attacks instead of 18%, but has more of the ball. If you change the numbers, check that the words in `TACS` are still true.

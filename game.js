@@ -174,7 +174,7 @@ function lookLike(p, e) {
 
 const S = { phase: 'menu', demo: true, mode: 'demo', teams: [], players: [], ball: null, human: -1, clock: 0, half: 1,
   matchLen: 360, lenSetting: 360, possTeam: -1, diff: 'normal', phaseT: 0, firstKick: 0, restart: null, celebrate: null, goals: [], gone: [], short: -1, forfeit: -1,
-  now: 0, paused: false, pens: null, cup: null, last: null, ftPens: false, recorded: false, hintOn: true, stats: {} };
+  now: 0, paused: false, pens: null, last: null, ftPens: false, recorded: false, hintOn: true, stats: {} };
 const cam = { x: CX, y: CY, zoom: 1, shake: 0 };
 const PARTS = [], PRED = [];
 const newStats = () => ({ goals: 0, shots: 0, finesse: 0, power: 0, passes: 0, throws: 0, corners: 0, goalkicks: 0, saves: 0, tackles: 0, lofts: 0, nicks: 0, heavy: 0, fouls: 0, blocks: 0 });
@@ -189,10 +189,10 @@ const inOwnBox = (T, x, y) => { const a = toA(T, x); return a > -20 && a < BOX_D
 // ---------- input ----------
 const keys = {}, pressed = {}, released = {};
 const ACTIONS = [['up', 'Move up'], ['down', 'Move down'], ['left', 'Move left'], ['right', 'Move right'], ['pass', 'Pass'], ['shoot', 'Shoot / slide'],
-  ['sprint', 'Sprint (tap)']];   // (three buttons. The chip and the through ball are still in the code, with no key: add 'chip' or 'thru' here and in PRESETS to bring one back)
+  ['sprint', 'Sprint (tap)'], ['tac', 'Tactics']];   // (three buttons, and the key for tactics. The chip and the through ball are still in the code, with no key: add 'chip' or 'thru' here and in PRESETS to bring one back)
 const PRESETS = {
-  classic: { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], pass: ['KeyM', null], shoot: ['KeyJ', null], sprint: ['KeyP', 'KeyO'] },
-  arrows: { up: ['ArrowUp', null], down: ['ArrowDown', null], left: ['ArrowLeft', null], right: ['ArrowRight', null], pass: ['KeyS', null], shoot: ['KeyD', null], sprint: ['KeyE', 'KeyF'] }   // (not Shift: tapping it brings up Windows' Sticky Keys)
+  classic: { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], pass: ['KeyM', null], shoot: ['KeyJ', null], sprint: ['KeyP', 'KeyO'], tac: ['KeyT', null] },
+  arrows: { up: ['ArrowUp', null], down: ['ArrowDown', null], left: ['ArrowLeft', null], right: ['ArrowRight', null], pass: ['KeyS', null], shoot: ['KeyD', null], sprint: ['KeyE', 'KeyF'], tac: ['KeyT', null] }   // (not Shift: tapping it brings up Windows' Sticky Keys)
 };
 const PRESET_TEXT = {
   classic: 'Click any key to change it. Tap shoot twice for a power shot, or once to chip a keeper off his line. The faster you tap sprint, the faster you run. Without the ball, push a direction to get the player who can run at it that way.',
@@ -207,6 +207,7 @@ function applyKeys(k) { KB = cloneKeys(k); GAME_KEYS = new Set(Object.values(KB)
 function useControls(c) {
   CTL.preset = c && (c.preset === 'custom' || PRESETS[c.preset]) ? c.preset : 'classic';
   CTL.custom = cleanKeys(c && c.custom);
+  if (CTL.custom && !c.custom.tac && !Object.values(CTL.custom).flat().includes('KeyT')) CTL.custom.tac[0] = 'KeyT';   // (your own keys, from before there was one for tactics)
   if (CTL.preset === 'custom' && !CTL.custom) CTL.preset = 'classic';
   applyKeys(CTL.preset === 'custom' ? CTL.custom : PRESETS[CTL.preset]);
 }
@@ -249,14 +250,14 @@ function touchWire() {
   addEventListener('pointerdown', e => { if (e.pointerType === 'touch') touchMode(true); }, true);
   addEventListener('contextmenu', e => { if (TCH.on) e.preventDefault(); });
   // a call comes in, or they look at something else: it waits
-  document.addEventListener('visibilitychange', () => { if (!TCH.on) return; if (document.hidden) { touchDrop(); if (inMatch() && !S.paused) togglePause(); if (AC) AC.suspend(); } else if (AC) AC.resume(); });
+  document.addEventListener('visibilitychange', () => { if (!TCH.on) return; if (document.hidden) { touchDrop(); if (inMatch() && (!S.paused || TQ.hold > 0)) togglePause(); if (AC) AC.suspend(); } else if (AC) AC.resume(); });
   for (const b of document.querySelectorAll('.fsb')) { b.classList.toggle('hidden', !document.fullscreenEnabled); b.onclick = () => { const D = document; if (D.fullscreenElement) D.exitFullscreen().catch(() => {}); else D.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {}); }; }
   if (matchMedia('(pointer: coarse)').matches) touchMode(true);
 }
-const sceneOn = () => cineShown() || freeOn() || celOn() || endOn() || gsOn() || replayOn();
+const sceneOn = () => fsOn() || cineShown() || freeOn() || celOn() || endOn() || gsOn() || replayOn();
 function touchTick() {
   if (!TCH.on && !TCH.shown) return;
-  const sc = sceneOn(), on = TCH.on && !S.demo && !S.paused && S.human >= 0 && !sc && !fpOn() && ['kickoff', 'play', 'restart', 'goal'].includes(S.phase);
+  const sc = sceneOn(), on = TCH.on && !S.demo && (!S.paused || TQ.hold > 0) && S.human >= 0 && !sc && !fpOn() && ['kickoff', 'play', 'restart', 'goal'].includes(S.phase);
   if (sc !== TCH.sc) { TCH.sc = sc; if (sc) TCH.hidAt = performance.now(); }
   if (on !== TCH.shown) { TCH.shown = on; $('touch').classList.toggle('hidden', !on); if (!on) touchDrop(); }
   if (on) { const o = S.ball && S.ball.owner, t = o && o.team.idx !== S.human ? 'Slide' : 'Shoot', b = $('tShoot'); if (b.textContent !== t) b.textContent = t; }
@@ -278,12 +279,15 @@ addEventListener('keydown', e => {
   if (SKIP_KEYS.includes(e.code) && !e.repeat && !S.paused && (fsSkip() || cineShown() && seqSkip() || freeSkip() || celSkip() || endSkip() || gsSkip())) { e.preventDefault(); return; }
   if (e.code === 'Escape' && !$('sCtl').classList.contains('hidden')) { closeControls(); return; }
   if (e.code === 'Escape' && !$('sSet').classList.contains('hidden')) { closeSettings(); return; }
+  const tac = KB.tac.includes(e.code) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey;
+  if (CU.part === 'tactics' && (e.code === 'Escape' || tac && !SKIP_KEYS.includes(e.code))) { cuTacDone(); return; }
   if (TCH.on && GAME_KEYS.has(e.code)) touchMode(false);
   if (GAME_KEYS.has(e.code) && inMatch() && !S.paused) e.preventDefault();   // (paused, Space presses the menu buttons)
   if (!keys[e.code]) pressed[e.code] = true;
   keys[e.code] = true;
   if (e.code === 'Escape') togglePause();
   else if (e.code === 'KeyH' && inMatch()) toggleHint();
+  else if (tac && SCREENS.every(s => s === 'sPause' || $(s).classList.contains('hidden'))) cuTacAsk();
 });
 const SKIP_KEYS = ['Space', 'Enter', 'NumpadEnter'];
 const cineShown = () => !!(S.restart && S.restart.cine && S.phase === 'restart' && (cam.cw || 0) > .05 && S.restart.stage !== 'ready');
@@ -485,7 +489,7 @@ function penNoise(good, v = 1, wait = .06) {
 let crwAt = 0;
 function crowdMood() {
   if (!CRW.clips) return;
-  const P = penP(), pen = !S.demo && !!P && (S.phase === 'pens' || !!P.live), on = pen || inMatch(), k = P && P.crit ? 1.35 : 1; let v = 0, f = 5000, q = .4; const t = AC.currentTime, dt = clamp(t - crwAt, 0, .1); crwAt = t;
+  const P = penP(), pen = !S.demo && !!P && (S.phase === 'pens' || !!P.live), on = pen || inMatch() || !!CU.E || !!CT && !!CT.keep, k = P && P.crit ? 1.35 : 1; let v = 0, f = 5000, q = .4; const t = AC.currentTime, dt = clamp(t - crwAt, 0, .1); crwAt = t;
   CRW.lift = Math.max(0, (CRW.lift || 0) - dt); CRW.hush = Math.max(0, (CRW.hush || 0) - dt);
   if (pen) {
     const g = P.stage;
@@ -495,7 +499,9 @@ function crowdMood() {
     else { v = .5; f = 5000; q = .5; }
     if (P.end) { v = P.end.won ? .75 : .12; f = P.end.won ? 6500 : 900; q = .4; }
     if (P.cel && P.cel.hush) { v = .025; f = 600; q = .16; }
-  } else if (on) {
+  } else if (CT) { if (on) { v = .2; f = 2400; } }     // (tactics, while a match waits)
+  else if (CU.E) [v, f] = CU.E.D.hum(CU.E);     // (a scene in the cup)
+  else if (on) {
     const b = S.ball, me = Math.max(0, S.human), T = S.teams, has = b.owner ? b.owner.team.idx : b.last ? b.last.team.idx : -1, mine = has === me;
     const d = has < 0 ? 9e9 : Math.abs(oppGoalX(T[has]) - b.x) + Math.abs(b.y - CY) * .4, near = Math.pow(clamp(1 - d / 1700, 0, 1), 1.3), late = S.clock > S.matchLen * .8 && Math.abs(T[0].score - T[1].score) < 2 ? .07 : 0;
     v = .2 + late + near * (mine ? .44 : .22) + .3 * clamp(CRW.lift / 4, 0, 1); f = 2600 + near * (mine ? 4800 : 1500) + (CRW.lift ? 2500 : 0); q = near > .3 ? .35 : .7;
@@ -582,13 +588,14 @@ function aimK(p, d, loft) {
 }
 const who = p => p.name || `no. ${p.num}`;
 function makeTeam(ti, idx, dir, away, skill, human, form) {
-  const d = TEAMS[ti], k = away ? d.a : d.h, own = !FORMS[form] && squadOf(d), F = own ? formOf(own) : FORMS[form] || FORMS['4-4-2'];
+  const d = TEAMS[ti], k = away ? d.a : d.h, own = !FORMS[form] && squadOf(d), tac = human && own ? cuTacOf(ti) : null, F = tac ? cuEleven(ti, tac) : own ? formOf(own) : FORMS[form] || FORMS['4-4-2'];
   const T = { form: F, span: formSpan(F), idx, ti, d, dir, human, sk: SKILL[skill], score: 0, players: [], ctl: null, chaser: null, chaseP: null, presser: null, cover: null,
     hasBall: false, oppHas: false, swK: '', swT: 0, lostAt: -9, att: false, attAt: -9, jobs: 0, brainT: 0, brainC: null, pressAt: -9, oppLine: PW * .7, passPick: null, kit: { shirt: k[0], shorts: k[1], socks: k[2], trim: k[3], pat: k[4], gk: d.gk } };
   const rng = seeded(ti * 977 + 31), spd = (.94 + .02 * d.r) * (human ? 1 : T.sk.speed);
   // wide players and full backs are a little quicker than centre backs; everyone differs a little
   F.forEach((f, i) => T.players.push(makePlayer(T, i, f, rng, spd * POS_SPD[f.p] * (.97 + rng() * .06))));
   for (const p of T.players) p.st = statsFor(d, p);
+  if (human && own) cuPlan(T, tac);
   nameTeam(T); if (!T.sk.pressLine) { T.style = pressStyle(T); T.prs = { line: .44, on: false, hunt: 0, rest: 0, long: 0, wait: 0, turn: 0, side: 0, vary: rnd(.8, 1.25), blk: .31, lost: false, key: '', why: '' }; }
   return T;
 }
@@ -641,7 +648,7 @@ function nearestTo(T, x, y, noGK, ex) { let m = 1e9, r = null; for (const p of T
 // the second team changes shirts if they look too much like the first team's and the away ones stand out more
 const kitClash = (a, b) => { const o = TEAMS[a].h[0], d = colorDist(o, TEAMS[b].h[0]); return d < 140 && colorDist(o, TEAMS[b].a[0]) > d; };
 function startMatch(a, b, opt) {
-  const clash = kitClash(a, b), hu = opt.demo ? -1 : 0;
+  const clash = kitClash(a, b), hu = opt.demo ? -1 : 0; S.mode = opt.mode;     // (your team's tactics go by it)
   S.teams = [makeTeam(a, 0, 1, false, 'team', hu === 0), makeTeam(b, 1, -1, clash, opt.demo ? 'team' : S.diff, false)];
   S.players = S.teams[0].players.concat(S.teams[1].players); fixKeeperKits(); S.ref = makeRef(); S.gone = []; S.short = S.forfeit = -1; S.rp = null; REC.n = 0;
   S.ball = newBall(); S.human = hu; S.demo = !!opt.demo; S.mode = opt.mode; S.possTeam = -1; crowdKit(); bbReset();
@@ -915,6 +922,7 @@ function teamContext(dt) {
     let ctl = S.human === T.idx ? T.ctl : null;
     if (S.phase !== 'play') continue; const hunt = T.prs && S.now < T.prs.hunt, soft = T.prs && !hunt && !T.prs.on;
     if (!own) {
+      if (T.tac && T.tac.p > 0 && S.possTeam !== T.idx && b.intended && b.intended.team !== T) cuMarks(T, null, b.intended, ctl);   // (pressing: they stay with their men while a pass is on its way)
       if (b.intended && b.intended.team === T && S.now < b.intendedUntil) {
         // meet the pass just before it arrives, unless an opponent could get to it first: then go and get it early
         const tArr = (b.arriveAt || 0) - S.now; let tOpp = 9;
@@ -950,11 +958,11 @@ function teamContext(dt) {
         if (d < bd) { second = best; sd = bd; best = p; bd = d; } else if (d < sd) { second = p; sd = d; }
       }
       if (ctl) {
-        if (best && (hyp(ctl.x - own.x, ctl.y - own.y) < 150 || interceptFor(ctl).t < bd)) { if (box && hyp(ctl.x - own.x, ctl.y - own.y) > 48) T.cover = second; else { T.cover = best; best = null; } }
+        if (best && (hyp(ctl.x - own.x, ctl.y - own.y) < 150 || interceptFor(ctl).t < bd)) { if (box ? hyp(ctl.x - own.x, ctl.y - own.y) > 48 : T.tac && T.tac.p > 0) T.cover = second; else { T.cover = best; best = null; } }   // (pressing: two of them go, and a third covers)
       }
       else if (T.sk.cover) T.cover = second;
       if (mine && T.cover && T.cover.pos === 'CB') T.cover = null;   // (he stays in the line behind them)
-      T.presser = T.lastPresser = best; setGuards(T, own, ctl); if (hunt) pressLanes(T, own);
+      T.presser = T.lastPresser = best; setGuards(T, own, ctl); if (hunt) pressLanes(T, own); if (T.tac && T.tac.p > 0) cuMarks(T, own, own, ctl);
     }
   }
 }
@@ -1153,8 +1161,8 @@ function runBrain(T, c, cx, cy, ca, O) {
       for (const o of [-190, -95, 0, 95, 190]) { const y = p.y + o; if (y < 70 || y > PH - 70) continue; let g = 1e9; for (const q of O) if (!q.gk) g = Math.min(g, hyp(toA(T, q.x) - T.oppLine, q.y - y)); g -= Math.abs(o) * .15; if (g > bg) { bg = g; by = y; } }
       see({ p, type: 'behind', x: fromA(T, ta), y: lerp(by, CY, .12), dur: 2.1, s: 1 + Math.min(bg, 160) / 160 + (p.pos === 'WM' && Math.sign(p.y - CY) !== side ? .3 : 0) });
     }
-    if (p.pos === 'FB' && Math.sign(p.y - CY) === side && Math.abs(cy - CY) > 260 && ca > PW * .4 && ca < PW - 300 && d < 620 && c.pos !== 'FB' && !T.players.some(q => q.pos === 'FB' && q !== p && q.job && q.job.kind === 'run')) see({ p, type: 'overlap', x: fromA(T, Math.min(PW - 150, ca + 280)), y: CY + side * (PH / 2 - 75), dur: 2.6, s: 1.7 });
-    if (p.pos === 'CM' && ca > PW * .58 && a < PW - 380) see({ p, type: 'late', x: fromA(T, PW - rnd(330, 470)), y: CY + (Math.sign(p.y - CY) || 1) * rnd(20, 190), dur: 2.3, s: 1.3 });
+    if (p.pos === 'FB' && !(T.tac && T.tac.a < 0) && Math.sign(p.y - CY) === side && Math.abs(cy - CY) > 260 && ca > PW * .4 && ca < PW - 300 && d < 620 && c.pos !== 'FB' && !T.players.some(q => q.pos === 'FB' && q !== p && q.job && q.job.kind === 'run')) see({ p, type: 'overlap', x: fromA(T, Math.min(PW - 150, ca + 280)), y: CY + side * (PH / 2 - 75), dur: 2.6, s: 1.7 });
+    if (p.pos === 'CM' && !(T.tac && T.tac.a < 0) && ca > PW * (T.tac && T.tac.a > 0 ? .5 : .58) && a < PW - 380) see({ p, type: 'late', x: fromA(T, PW - rnd(330, 470)), y: CY + (Math.sign(p.y - CY) || 1) * rnd(20, 190), dur: 2.3, s: 1.3 });
   }
   if (best) { go(best.p, best.type, best.x, best.y, best.dur); T.runT = S.now + rnd(.5, 1.3) * (fast ? .4 : 1) * (sk.runs > 2 ? .5 : 1.1); }
 }
@@ -1178,7 +1186,7 @@ function aiTick(p, dt) {
   const oppBall = b.owner && b.owner.team !== T;
   if (T.presser === p && oppBall) { aiPress(p, dt); return; }
   if (T.cover === p && oppBall) { aiCover(p); return; }
-  if (T.guards && oppBall) { const g = T.guards.find(g => g.p === p); if (g) { moveTo(p, g.x, g.y, hyp(g.x - p.x, g.y - p.y) > 30); p.faceTo = Math.atan2(b.y - p.y, b.x - p.x); return; } }
+  if (T.guards && (oppBall || T.tac)) { const g = T.guards.find(g => g.p === p); if (g) { moveTo(p, g.x, g.y, hyp(g.x - p.x, g.y - p.y) > 30); p.faceTo = Math.atan2(b.y - p.y, b.x - p.x); return; } }
   if (T.lanes) { const g = T.lanes.find(g => g.p === p); if (g) { const d = hyp(g.x - p.x, g.y - p.y); moveTo(p, g.x, g.y, d > 90); p.faceTo = Math.atan2(b.y - p.y, b.x - p.x); return; } }
   if (p.job && T.att) { doJob(p); return; }
   // jog back into shape; only sprint when well out of position (and later still on the easier levels)
@@ -1186,8 +1194,9 @@ function aiTick(p, dt) {
   const h = homePos(p), d = hyp(h.x - p.x, h.y - p.y);
   // lost it with him the wrong side of the ball: he runs back (how willingly depends on the level), and jogs once he's behind it again
   const line = S.human === T.idx && p.role === 'D' && !T.hasBall && !T.att && d > 60 && (toA(T, p.x) > toA(T, h.x) + 25 || p.pos === 'CB' && d > 110);   // (your back line gets straight back into place)
-  const back = line || oppBall && T.sk.track && p.role !== 'F' && toA(T, b.x) < PW * .72 && toA(T, p.x) > toA(T, b.x) - 120 && d > 200 - 120 * T.sk.track;
-  moveTo(p, h.x, h.y, back || d > (oppBall ? 260 : 340) / Math.max(.6, T.sk.speed * T.sk.speed));
+  const hold = T.tac && T.tac.p < 0 && oppBall, back = line || hold && p.role !== 'F' && d > 230 && toA(T, p.x) > toA(T, b.x) + 40   // (holding their shape: they only run if the ball's got past them, and otherwise take their time, which costs them less)
+    || oppBall && T.sk.track && p.role !== 'F' && toA(T, b.x) < PW * .72 && toA(T, p.x) > toA(T, b.x) - 120 && d > 200 - 120 * T.sk.track;
+  moveTo(p, h.x, h.y, back || d > (hold ? 420 : oppBall ? 260 : 340) / Math.max(.6, T.sk.speed * T.sk.speed));
   const s = hyp(p.dvx, p.dvy), cap = back ? 1e9 : Math.max(40, d * 1.5); if (s > cap) { p.dvx *= cap / s; p.dvy *= cap / s; }
 }
 function moveTo(p, tx, ty, sprint) {
@@ -1210,13 +1219,15 @@ function homePos(p) {
   if (att) { back = clamp(ba - PW * .37, PW * .1, PW * .5) + mood; depth = PW * .5; width = PH * .86; shift = .16; }
   else if (def) { back = clamp(ba - PW * .27, Math.max(PW * .055, Math.min(PW * .15, ba - 120)), PW * (T.prs ? T.prs.blk : .42)) + (T.prs ? 0 : Math.max(0, mood)); depth = PW * .3; width = PH * .58; shift = .37; }   // the back line holds around the edge of the box
   else { back = clamp(ba - PW * .3, PW * .08, PW * .45); depth = PW * .38; width = PH * .72; shift = .26; }
+  if (T.tac) [back, depth, width, shift] = cuBlock(T, def, ba, [back, depth, width, shift]);
   if (def && S.human === T.idx && p.pos === 'CB') shift = .24;   // (your centre backs stay in the middle when it's out wide)
   let a = back + (f.x - T.span.lo) / T.span.len * depth, y = CY + (f.y - .5) * width + (b.y - CY) * shift;
   // the wingers stay out by the line and level with the ball or ahead of it, so there's always a way out to them
   if (att && p.pos === 'WM') { a += PW * .1; y = CY + Math.sign(f.y - .5) * PH * .41 + (b.y - CY) * .08; }
   if (def && T.sk.smart && S.human !== T.idx) y += clamp(T.hab || 0, -.7, .7) * 110;
   if (att) {
-    if (p.pos === 'FB' && (f.y - .5) * (b.y - CY) > 0 && ba > PW * .45) a += PW * .1;   // the full back on the ball's side gets forward
+    if (T.tac && T.tac.a) a += cuForward(T.tac.a, p, (f.y - .5) * (b.y - CY) > 0, ba);
+    else if (p.pos === 'FB' && (f.y - .5) * (b.y - CY) > 0 && ba > PW * .45) a += PW * .1;   // the full back on the ball's side gets forward
     if (p.role === 'F') a = Math.max(a, Math.min(PW - 260, ba + 140));                   // strikers stay ahead of the ball
     a = Math.min(a, T.oppLine + (p.role === 'F' ? 25 : -40));                             // but nobody hangs around behind their defence
   }
@@ -2459,7 +2470,7 @@ function backLine(T) {
   for (const p of T.players) { if (p.pos !== 'CB') continue; const h = lineSlot(T, p), out = hyp((toA(T, p.x) - h.a) * (toA(T, p.x) > h.a ? 1 : .4), (p.y - h.y) * .8) - (p === T.ctl || p === T.lastPresser ? 0 : 25); if (out > w) { w = out; T.hole = { p, a: h.a, y: h.y }; } }
   const H = T.hole; if (!H) return; let bd = 520; for (const p of T.players) { if (p.pos !== 'CM' || p === T.ctl || p === T.lastPresser || p.state !== 'run') continue; const d = hyp(toA(T, p.x) - H.a, p.y - H.y) - (T.holeCM === p ? 80 : 0); if (d < bd) { bd = d; H.cm = p; } } T.holeCM = H.cm;
 }
-const lineSlot = (T, p) => { const b = S.ball, ba = toA(T, b.x); return { a: clamp(ba - PW * .27, Math.max(PW * .055, Math.min(PW * .15, ba - 120)), PW * .42) + (p.base.x - T.span.lo) / T.span.len * PW * .3, y: CY + (p.base.y - .5) * PH * .58 + (b.y - CY) * .24 }; };
+const lineSlot = (T, p) => { const b = S.ball, ba = toA(T, b.x), at = clamp(ba - PW * .27, Math.max(PW * .055, Math.min(PW * .15, ba - 120)), PW * .42); return { a: (T.tac ? cuLine(T, at, ba) : at) + (p.base.x - T.span.lo) / T.span.len * PW * .3, y: CY + (p.base.y - .5) * PH * .58 + (b.y - CY) * .24 }; };
 // who a pass in this direction goes to: the team-mate closest to where you aim, preferring nearer and unmarked ones.
 // If nobody is roughly that way it looks wider, rather than passing to no one (unless o.strict).
 function pickTarget(p, ax, ay, o) {
@@ -4854,7 +4865,7 @@ function startPens(a, b, fromMatch) {
   }
   S.phase = 'pens'; S.restart = null; S.celebrate = null; S.gone = [];
   S.pk = null; S.pens = { s: 1, gx: PW, kicks: [[], []], first: Math.random() < .5 ? 0 : 1, n: 0, fromMatch, winner: -1 };
-  banner('PENALTIES!');
+  banner('PENALTIES!', !fromMatch && cuPlaying() ? cuRound(CU.B.r) : '');
   pensSetup();
   $('pdots').classList.remove('hidden'); updatePensHud(); updateHud();
 }
@@ -6848,31 +6859,6 @@ function updatePensHud() {
   $('pdots').innerHTML = [0, 1].map(ti => { const ks = P.kicks[ti], n = Math.max(5, ks.length); let s = ''; for (let i = 0; i < n; i++) s += `<i class="${ks[i] === undefined ? '' : ks[i] ? 'g' : 'x'}"></i>`; return `<div class="pr"><b>${esc(S.teams[ti].d.c)}</b>${s}</div>`; }).join('');
 }
 
-// ---------- the cup ----------
-function startCup(me) {
-  const others = shuffle(TEAMS.map((_, i) => i).filter(i => i !== me)).slice(0, 7), all = shuffle([me, ...others]);
-  S.cup = { me, rounds: [[[all[0], all[1]], [all[2], all[3]], [all[4], all[5]], [all[6], all[7]]]], results: [], r: 0, out: false, champion: -1 };
-  showCup();
-}
-function cupMyMatch() { const C = S.cup; for (const [a, b] of C.rounds[C.r]) if (a === C.me || b === C.me) return a === C.me ? b : a; return -1; }
-function simMatch(a, b) {
-  const ra = TEAMS[a].r, rb = TEAMS[b].r, ga = poisson(clamp(1.3 + .32 * (ra - rb), .3, 3)), gb = poisson(clamp(1.3 + .32 * (rb - ra), .3, 3));
-  return { w: ga > gb ? a : gb > ga ? b : (Math.random() < .5 + .08 * (ra - rb) ? a : b), ga, gb, pens: ga === gb };
-}
-function cupAdvance(res) {
-  const C = S.cup, prs = C.rounds[C.r];
-  C.results[C.r] = res;
-  if (prs.length === 1) { C.champion = res[0].w; return; }
-  const nx = []; for (let i = 0; i < prs.length; i += 2) nx.push([res[i].w, res[i + 1].w]);
-  C.rounds.push(nx); C.r++;
-}
-function cupRecord(wti, gs, go, pens) {
-  const C = S.cup;
-  cupAdvance(C.rounds[C.r].map(([a, b]) => (a === C.me || b === C.me) ? { w: wti, ga: a === C.me ? gs : go, gb: a === C.me ? go : gs, pens } : simMatch(a, b)));
-  if (wti !== C.me) C.out = true;
-  while (C.out && C.champion < 0) cupAdvance(C.rounds[C.r].map(([a, b]) => simMatch(a, b)));
-}
-
 // ---------- drawing (3D, three.js) ----------
 // Game space: x along the pitch, y across it, z up. In three.js that is (x, z, y): y is up.
 const GL = { r: null, scene: null, cam: null, sun: null, flags: [], redraw: [], ring: null, ball: null, parts: null, models: new Map(), lastBall: null };
@@ -7078,14 +7064,14 @@ function sBox(st, a0, a1, d0, d1, z0, z1, m) {
 const CDATA = window.TURF_CROWD || {}, crnd = seeded(Date.now() >>> 0), crn = (a, b) => a + crnd() * (b - a);   // (the crowd's own dice, so nothing it does can change a match)
 // what the shader's told. Pairs are team 0, team 1
 const V4 = () => ({ value: new THREE.Vector4() });
-const FANU = { uTime: { value: 0 }, uBeat: { value: 0 }, uHit: { value: new THREE.Vector4(0, 0, 0, 1) }, uMoodA: V4(), uMoodB: V4(), uMoodC: V4(), uMoodD: V4(), uWave: V4(), uStar: { value: new THREE.Vector4(0, 0, 0, 1) }, uUnder: V4(), uFill: { value: .1 }, uBall: { value: new THREE.Vector2() } };
+const FANU = { uTime: { value: 0 }, uBeat: { value: 0 }, uHit: { value: new THREE.Vector4(0, 0, 0, 1) }, uMoodA: V4(), uMoodB: V4(), uMoodC: V4(), uMoodD: V4(), uWave: V4(), uStar: { value: new THREE.Vector4(0, 0, 0, 1) }, uUnder: V4(), uFill: { value: .1 }, uBall: { value: new THREE.Vector2() }, uNat: { value: 0 }, uFlagA: { value: null }, uFlagB: { value: null }, uWall: { value: new THREE.Vector4(0, 1, 0, 0) } };   // (the last four are for the cups: the teams' real flags on the sticks, and how far the wall of cards is up, half of how long it is and its middle)
 // how they feel, each from 0 to 1, for each team (rise: for each end), and t...: how many seconds more of it
 const MOODS = { cheer: [5, 1.2], heads: [6, 2.2], rise: [4, 1.4], nerve: [3, 2], angry: [4, 1.6], clap: [5, 2], sing: [3, 1.5] };
 const CROWD = { stands: [], n: 0, t: 0, m: {}, tm: {}, gone: [0, 0], beat: 0, bpm: 112, wave: 0, waveX: 0, tifo: 0, tTifo: 0, cards: 0, ban: [0, 0], auto: 0 };
 for (const k in MOODS) { CROWD.m[k] = [0, 0]; CROWD.tm[k] = [0, 0]; }
 const LEAVE = .008;     // how quickly they get up and go (the share of them, each second)
 const FAN_GLSL = `
-uniform float uTime, uBeat; uniform vec4 uHit, uMoodA, uMoodB, uMoodC, uMoodD, uWave, uStar, uUnder; uniform vec2 uBall;
+uniform float uTime, uBeat; uniform vec4 uHit, uMoodA, uMoodB, uMoodC, uMoodD, uWave, uStar, uUnder, uWall; uniform vec2 uBall;
 attribute vec4 aInfo; attribute vec4 aTwo; attribute vec2 aP; attribute vec4 cA; attribute vec4 cB; attribute vec4 cC; attribute vec4 cD; attribute vec4 cE;
 varying vec3 vFan;
 // aInfo: x = who they support (0 / 1 a team, 2 neither, 3 a steward), y = where along the ground (0 one end .. 1 the other), z = phase, w = seed
@@ -7121,6 +7107,7 @@ void fanPose() {
   float gn = t0 * uMoodD.z + t1 * uMoodD.w, th = .04 + fract(sd * 19.3) * 1.6, w = (gn - th) / ${LEAVE};
   if (w > 0. && st < .5) { float D = abs(aTwo.y), s = sign(aTwo.y), a = min(D, w * 34.), b = max(0., w - D / 34.); float q = smoothstep(0., .5, w); gCheer = gHeads = gNerve = gAngry = gClap = gSing = gRise = 0.; gUp = q; fY = mix(-9., 0., q) + abs(sin(w * 7.)) * .8 + b * 17.8; fZ = -b * 28.; fX = s * a; fYaw = b > 0. ? 3.14 : s * 1.5 * q; fHp = .3; fHy = 0.; fPit = .12; if (b > 3.) fHide = 1.; }
   if (uUnder.z > .5 && (instanceMatrix[3].x - uUnder.x) * uUnder.y > 0. && abs(instanceMatrix[3].z - uUnder.w) < 428.) fHide = 1.;   // (he's under the tifo)
+  if (uWall.x > (instanceMatrix[3].x - uWall.z + uWall.y) / (2. * uWall.y) * .45 + .2 && instanceMatrix[3].z < -110. && abs(instanceMatrix[3].x - uWall.z) < uWall.y) fHide = 1.;   // (he's behind the wall of cards)
   #ifndef FAN_STAR
   if (uStar.z > 0. && distance(instanceMatrix[3].xz, uStar.xy) < uStar.z) fHide = 1.;   // (he's one of the star fans just now)
   #endif
@@ -7373,14 +7360,15 @@ function buildCloth() {
   fm.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, FANU);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-uniform float uTime, uBeat; uniform vec4 uMoodA, uMoodD, uStar, uUnder; attribute vec4 aInfo; attribute vec4 cA; attribute vec4 cE; attribute vec2 aUv; attribute float aK; varying vec3 vA, vE; varying vec2 vU; varying float vK, vD;`)
+uniform float uTime, uBeat; uniform vec4 uMoodA, uMoodD, uStar, uUnder, uWall; attribute vec4 aInfo; attribute vec4 cA; attribute vec4 cE; attribute vec2 aUv; attribute float aK; varying vec3 vA, vE; varying vec2 vU; varying float vK, vD, vT;`)
       .replace('#include <begin_vertex>', `float ph = aInfo.z * 6.2832, on = aInfo.x < .5 ? max(uMoodA.x, uMoodD.x) : max(uMoodA.y, uMoodD.y), low = aInfo.x < .5 ? uMoodA.z : uMoodA.w; vec3 transformed = position;
         if (aK > .5) { transformed.z += sin(aUv.x * 7. - uTime * 6.5 + ph) * 2.6 * aUv.x; transformed.y -= aUv.x * aUv.x * (3. + 5. * low); }
         float a = sin(uTime * (1.1 + aInfo.w * .5) + ph) * .16 * (1. - on) + sin(uTime * (3.1 + aInfo.w) + ph) * .5 * on + low * 1.1, c = cos(a), s = sin(a); transformed.xy = vec2(c * transformed.x - s * transformed.y, s * transformed.x + c * transformed.y);
-        transformed += vec3(6.8, 34., 5.); vA = cA.rgb; vE = cE.rgb; vU = aUv; vK = aK; vD = floor(aInfo.y + .5); vA *= vA; vE *= vE;
-        if (uStar.z > 0. && distance(instanceMatrix[3].xz, uStar.xy) < uStar.z * .72) transformed = vec3(0., -60., 0.); if (uUnder.z > .5 && (instanceMatrix[3].x - uUnder.x) * uUnder.y > 0. && abs(instanceMatrix[3].z - uUnder.w) < 450.) transformed = vec3(0., -60., 0.);`);   // (none in the way of a close-up)
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vA, vE; varying vec2 vU; varying float vK, vD;')
-      .replace('#include <color_fragment>', `vec2 u = vU; float b = vD < .5 ? step(.333, u.y) * step(u.y, .667) : vD < 1.5 ? step(.5, u.x) : vD < 2.5 ? max(step(abs(u.x - .36), .09), step(abs(u.y - .5), .14)) : vD < 3.5 ? step(length((u - .5) * vec2(1.5, 1.)), .27) : step(.5, fract(u.y * 2.5)); diffuseColor.rgb = vK > .5 ? mix(vA, vE, b) : vec3(.55, .58, .6);`);
+        transformed += vec3(6.8, 34., 5.); vA = cA.rgb; vE = cE.rgb; vU = aUv; vK = aK; vD = floor(aInfo.y + .5); vT = aInfo.x; vA *= vA; vE *= vE;
+        if (uStar.z > 0. && distance(instanceMatrix[3].xz, uStar.xy) < uStar.z * .72) transformed = vec3(0., -60., 0.); if (uUnder.z > .5 && (instanceMatrix[3].x - uUnder.x) * uUnder.y > 0. && abs(instanceMatrix[3].z - uUnder.w) < 450.) transformed = vec3(0., -60., 0.); if (uWall.x > (instanceMatrix[3].x - uWall.z + uWall.y) / (2. * uWall.y) * .45 + .2 && instanceMatrix[3].z < -110. && abs(instanceMatrix[3].x - uWall.z) < uWall.y + 30.) transformed = vec3(0., -60., 0.);`);   // (none in the way of a close-up)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vA, vE; varying vec2 vU; varying float vK, vD, vT; uniform float uNat; uniform sampler2D uFlagA, uFlagB;')
+      .replace('#include <color_fragment>', `vec2 u = vU; float b = vD < .5 ? step(.333, u.y) * step(u.y, .667) : vD < 1.5 ? step(.5, u.x) : vD < 2.5 ? max(step(abs(u.x - .36), .09), step(abs(u.y - .5), .14)) : vD < 3.5 ? step(length((u - .5) * vec2(1.5, 1.)), .27) : step(.5, fract(u.y * 2.5)); diffuseColor.rgb = vK > .5 ? mix(vA, vE, b) : vec3(.55, .58, .6);
+        if (uNat > .5 && vK > .5) { vec2 q = vec2(u.x, 1. - u.y); diffuseColor.rgb = vT < .5 ? texture2D(uFlagA, q).rgb : texture2D(uFlagB, q).rgb; }`);
   };
   for (const nr of [false, true]) { const n = 90, at = { aInfo: new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), cA: new THREE.InstancedBufferAttribute(new Uint8Array(n * 4), 4, true), cE: new THREE.InstancedBufferAttribute(new Uint8Array(n * 4), 4, true) }, g = fg.clone(); for (const k in at) g.setAttribute(k, at[k]); const im = new THREE.InstancedMesh(g, fm, n); im.count = 0; im.frustumCulled = false; im.userData.dyn = true; if (nr) im.layers.set(1); GL.scene.add(im); BAN.flags.push({ im, at, n, near: nr }); }
   // the tifo: one enormous cloth pulled over the end, from the top row down
@@ -7399,11 +7387,11 @@ function paintCloth(left) {
   const sides = [S.teams[left], S.teams[1 - left]], own = T => (CDATA.teams || {})[T.d.c] || {}, pal = T => { const a = T.kit.shirt; let b = T.kit.trim; if (colorDist(a, b) < 110) b = colorDist(a, T.kit.shorts) > 110 ? T.kit.shorts : readable(a); return [a, b]; };
   const write = (g, s, x, y, w, px) => { g.font = `${px}px "Turf 11", sans-serif`; const m = g.measureText(s).width; if (m > w) g.font = `${Math.floor(px * w / m)}px "Turf 11", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, x, y); };
   BAN.redo = () => {
-    const c = BAN.cv, g = c.getContext('2d'), k = c.width / BAN.W; g.setTransform(k, 0, 0, k, 0, 0);
+    const c = BAN.cv, g = c.getContext('2d', INMEM), k = c.width / BAN.W; g.setTransform(k, 0, 0, k, 0, 0);
     sides.forEach((T, s) => { const list = [...(own(T).banners || []), ...(CDATA.banners || [['{TEAM}', 'bars']])], [a, b] = pal(T); for (let i = 0; i < 12; i++) { const [t, how] = list[i % list.length], x = (s * 12 + i) % 4 * 512, y = (s * 12 + i >> 2) * 128, bg = how === 'sheet' ? '#F4EFE2' : how === 'swap' ? b : a, ink = readable(bg, how === 'swap' ? a : how === 'sheet' ? a : b); g.fillStyle = bg; g.fillRect(x, y, 512, 128); if (how === 'bars') { g.fillStyle = b; g.fillRect(x, y, 512, 17); g.fillRect(x, y + 111, 512, 17); } if (how === 'halves') { g.fillStyle = b; g.fillRect(x, y, 74, 128); g.fillRect(x + 438, y, 74, 128); } g.fillStyle = ink; write(g, teamWords(T, t), x + 256, y + 68, how === 'halves' ? 336 : 470, how === 'bars' ? 82 : 92); } });
     BAN.tex.needsUpdate = true;
     // the tifo
-    const home = S.teams[0], [a, b] = pal(home), q = BAN.tcv, h = q.getContext('2d'), W1 = 1536, H1 = 512, tf = own(home).tifo || BAN.pick || (BAN.pick = (CDATA.tifos || [{ design: 'rays', words: '{TEAM}' }])[Math.floor(crnd() * (CDATA.tifos || [1]).length)]); h.setTransform(q.width / W1, 0, 0, q.height / H1, 0, 0);
+    const home = S.teams[0], [a, b] = pal(home), q = BAN.tcv, h = q.getContext('2d', INMEM), W1 = 1536, H1 = 512, tf = own(home).tifo || BAN.pick || (BAN.pick = (CDATA.tifos || [{ design: 'rays', words: '{TEAM}' }])[Math.floor(crnd() * (CDATA.tifos || [1]).length)]); h.setTransform(q.width / W1, 0, 0, q.height / H1, 0, 0);
     if (typeof tf.draw === 'function') tf.draw(h, W1, H1, home.kit);
     else {
       h.fillStyle = a; h.fillRect(0, 0, W1, H1); h.fillStyle = b; const D = tf.design;
@@ -7442,7 +7430,7 @@ function crowdKit() {
     for (const k in at) at[k].needsUpdate = true;
   }
   BAN.flags.forEach(({ im, at, n }, j) => { const F = fl[j].sort((p, q) => p.order - q.order).slice(0, n); F.forEach((f, i) => { X.position.set(f.x, f.z, f.y); X.rotation.set(0, f.st.face + f.rot, 0); X.scale.set(1, 1, 1); X.updateMatrix(); im.setMatrixAt(i, X.matrix); at.aInfo.setXYZW(i, f.aff, Math.floor(rng() * 5), f.ph, f.sd); setCol(at.cA, i, S.teams[f.aff].kit.shirt); setCol(at.cE, i, f.trim); }); im.userData.all = F.length; im.instanceMatrix.needsUpdate = true; for (const k in at) at[k].needsUpdate = true; });
-  for (const k in MOODS) { C.m[k] = [0, 0]; C.tm[k] = [0, 0]; } C.gone = [0, 0]; C.wave = 0; C.tifo = C.cards = C.tTifo = 0; C.w = null; C.fsQ = null; starOff(); paintCloth(left); crowdDetail();
+  for (const k in MOODS) { C.m[k] = [0, 0]; C.tm[k] = [0, 0]; } C.gone = [0, 0]; C.wave = 0; C.tifo = C.cards = C.tTifo = 0; C.w = null; C.fsQ = null; starOff(); paintCloth(left); crowdDetail(); cuFans();
 }
 // ----- how much of a crowd: High, Medium or Low. It goes down by itself if the picture's slow while there are fans in it -----
 const CDET = { high: { all: 1, near: 1050, flags: 1, stars: 60 }, med: { all: .75, near: 760, flags: .6, stars: 48 }, low: { all: .5, near: 420, flags: .3, stars: 36 } }, CDN = ['high', 'med', 'low'];
@@ -7562,12 +7550,16 @@ function fsCam() {
   const F = S.fs, s = F.sh[Math.max(0, F.i)], v = s.cam(clamp(F.t / s.d, 0, 1)), c = GL.cam;
   c.fov = v[6]; c.near = 6; c.updateProjectionMatrix(); c.position.set(v[0], v[2], v[1]); c.lookAt(v[3], v[5], v[4]); c.updateMatrixWorld(); _a.set(clamp(v[3], 0, PW), 0, clamp(v[4], 0, PH)); placeSun();
 }
-// before the kick-off: the tifo goes up at one end, the cards at the other
+// looking up at one end (e: 0 left, 1 right) from a to the side of it, moving in. Wider on an upright phone, so the words fit
+function fsEndCam(e, a, from, to, k) {
+  const st = STANDS[2 + e], [x, y] = stPt(st, CY, 90), R = lerp(from, to, ease(k));
+  return [x + Math.sin(st.face) * R, y + a * lerp(1, .6, k), lerp(150, 135, k), x, y, 104, Math.min(82, Math.atan(Math.tan(Math.PI / 9) * Math.max(1, 1.35 * H / W)) * 360 / Math.PI)];
+}
+// before the kick-off: the tifo goes up at one end, the cards at the other (in the cup you've seen them by now, as the teams came out)
 function fsKickoff() {
-  const C = CROWD; C.tTifo = 7.5; C.tifo = 0; C.cards = 0; crowdSing(0, 'chant', .9); if (!fsDice(1)) return;
-  const end = (st, d, a, from, to, set) => { const [x, y] = stPt(st, CY, 90), n = [Math.sin(st.face), Math.cos(st.face)]; return { x, y, d, star: false, in: set, cam: k => { const R = lerp(from, to, ease(k)); return [x + n[0] * R, y + a * lerp(1, .6, k), lerp(150, 135, k), x, y, 104, Math.min(82, Math.atan(Math.tan(Math.PI / 9) * Math.max(1, 1.35 * H / W)) * 360 / Math.PI)]; } }; };   // (wider on an upright phone, so the words fit)
-  const L = STANDS[2], R = STANDS[3], home = C.left === 0 ? L : R, away = C.left === 0 ? R : L;
-  fsGo([end(home, 3.1, -150, 930, 760), end(away, 1.9, 130, 900, 800, () => { C.tTifo = Math.max(C.tTifo, 3.5); C.cards = Math.max(C.cards, .35); crowdEvent('sing', 1, 0, 4); })], { now: true, done: () => { toast('Kick off'); } });
+  const C = CROWD; C.tTifo = 7.5; C.tifo = 0; C.cards = 0; crowdSing(0, 'chant', .9); if (cuPlaying() || !fsDice(1)) return;
+  const end = (e, d, a, from, to, set) => { const [x, y] = stPt(STANDS[2 + e], CY, 90); return { x, y, d, star: false, in: set, cam: k => fsEndCam(e, a, from, to, k) }; };
+  fsGo([end(C.left, 3.1, -150, 930, 760), end(1 - C.left, 1.9, 130, 900, 800, () => { C.tTifo = Math.max(C.tTifo, 3.5); C.cards = Math.max(C.cards, .35); crowdEvent('sing', 1, 0, 4); })], { now: true, done: () => { toast('Kick off'); } });
 }
 // after a goal: whoever scored, then now and then the others
 function fsGoal(C) {
@@ -7816,11 +7808,12 @@ function buildParts() {
 
 // ----- the players: one smooth body, made in Blender (model.js), skinned to the skeleton the animations already drive.
 // Twelve bones follow the game's joints; the kit is coloured per player by region (the shirt from its texture). -----
+const INMEM = { willReadFrequently: true };     // a canvas that's painted in memory, not on the graphics card: it gets into a texture much faster, and a match starts with 25 of them
 function shirtTex(p) {
   const k = p.team.kit, gk = p.gk, base = gk ? k.gk : k.shirt, trim = gk ? PAL.inkDark : k.trim;
   const c = document.createElement('canvas'); c.width = 384; c.height = 128;
   const draw = () => {
-    const g = c.getContext('2d'), w = 384, h = 128;
+    const g = c.getContext('2d', INMEM), w = 384, h = 128;
     g.fillStyle = base; g.fillRect(0, 0, w, h);
     if (!gk && k.pat) {
       g.fillStyle = k.trim; g.strokeStyle = k.trim;
@@ -7999,13 +7992,14 @@ function syncModel(p, md, rec, eye) {
     _hm.multiplyMatrices(_fr[1], MD.inv[1]); H.setMatrixAt(n, _hm); H.setColorAt(n, md.hair); H.count = n + 1; }
   if (md.band && !eye) { const B = MD.hairM[MD.band], j = B.count; if (j < 24) { _hm.multiplyMatrices(_fr[1], MD.inv[1]); B.setMatrixAt(j, _hm); B.setColorAt(j, md.band); B.count = j + 1; } }
 }
+const GONE = [];     // the last match's players: cleared away once this match's have been drawn, so what they share needn't be built again
 function syncPlayers() {
   const seen = new Set();
   if (MD.hairM) for (const H of MD.hairM) H.count = 0;
   const rp = replayOn(), me = fpOn() ? cam.pP.keeper : null, mine = eyMe(), arms = syncHands() ? 2 : 1, one = (p, rec) => { if (p === me) { const m = GL.models.get(p); if (m) m.mesh.visible = false; seen.add(p); return; } let md = GL.models.get(p); if (!md) { md = makeModel(p); GL.models.set(p, md); } md.mesh.visible = true; md.bare.value = p.bare ? 1 : 0; syncModel(p, md, rec, p === mine ? arms : 0); seen.add(p); };
   if (rp) { for (let i = 0; i < REC.M; i++) { const p = i < 22 ? REC.who[i] : REC.ref; if (p) one(p, recRig(i)); } for (const p of S.gone) if (!seen.has(p) && GL.models.has(p)) { GL.models.get(p).mesh.visible = false; seen.add(p); } }
   else for (const p of S.players.concat(S.gone, S.ref || [])) one(p);
-  for (const [p, md] of GL.models) if (!seen.has(p)) { GL.scene.remove(md.mesh); md.mesh.skeleton.dispose(); md.st.t.dispose(); md.shirtM.dispose(); GL.models.delete(p); }
+  for (const [p, md] of GL.models) if (!seen.has(p)) { GL.scene.remove(md.mesh); GL.models.delete(p); GONE.push(md); }
   if (MD.hairM) for (const H of MD.hairM) { H.instanceMatrix.needsUpdate = true; if (H.instanceColor) H.instanceColor.needsUpdate = true; }
 }
 // the card in the ref's hand, and the notebook. (A bit bigger than real ones, so they can be seen)
@@ -8122,6 +8116,7 @@ const fkZoom = () => clamp(1 - 400 * Math.tan(17 * Math.PI / 180) / Math.tan(CAM
 function placeCam() {
   if (fsOn()) { GL.cam.layers.mask = 3; fsCam(); return; }
   GL.cam.layers.mask = TITLE.on && H > W ? 5 : 3;   // layer 1: the stand and boards on the camera's side. Layer 2: grass in their place, for the title on an upright phone
+  if (CU.on && cuCam()) return;
   if (!TITLE.on && gsOn() && goalCam()) return;
   const pv = penView(); if (pv === 1) { penCam(cam.pP); const E = cam.pP.end || cam.pP.cut && cam.pP.cut.on && cam.pP.cut; if (E) _a.set(E.at[0], 0, E.at[1]); else _a.set(pX(cam.pP, PW - 200), 0, CY); placeSun(); return; }
   const F = cam.fix || titleView(), fv = F && F.fov || CAM3.fov, w = F ? 0 : ease(cam.cw || 0), Dc = 225 * Math.tan(17 * Math.PI / 180) / Math.tan(CAM3.fov * Math.PI / 360) * (cam.cp && cam.cp.d || 225) / 225;
@@ -8183,8 +8178,10 @@ function render() {
     GL.pring.visible = !!pk; if (pk) GL.pring.position.set(pk.x, .6, pk.y);
   }
   GL.r.render(GL.scene, GL.cam);
+  for (const md of GONE.splice(0)) { md.mesh.skeleton.dispose(); md.st.t.dispose(); md.shirtM.dispose(); }
   const fp = fpOn(); if (fp) { syncGloves(); GL.r.autoClear = false; GL.r.clearDepth(); GL.r.render(GL.hs, GL.hc); GL.r.autoClear = true; }
   if (cv.fp !== (fp && !S.paused)) { cv.fp = fp && !S.paused; cv.style.cursor = cv.fp ? 'none' : ''; }
+  if (cuDraw()) return;
   if (!S.ball || replayOn() || gsOn() || fsOn()) return;
   drawStreak(); if (!(cam.pw > .4)) { drawArrow(); drawPower(); }
   drawPressure(); drawLand(); if (S.phase === 'pens') drawPenTarget();
@@ -8271,7 +8268,7 @@ function drawRadar() {
   const b = S.ball; ctx.fillStyle = PAL.paperCream; ctx.beginPath(); ctx.arc(x0 + clamp(b.x / PW, 0, 1) * w, y0 + clamp(b.y / PH, 0, 1) * h, 2.8, 0, TAU); ctx.fill(); ctx.strokeStyle = PAL.inkDark; ctx.lineWidth = 1.2; ctx.stroke();
 }
 // ---------- screens ----------
-const SCREENS = ['sTitle', 'sPick', 'sCup', 'sCtl', 'sSet', 'sPause', 'sRes'], LOOK = window.TURF_LOOK;
+const SCREENS = ['sTitle', 'sPick', 'sCup', 'sTac', 'sCtl', 'sSet', 'sPause', 'sRes'], LOOK = window.TURF_LOOK;
 function show(id) { for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); titleOn(id === 'sTitle' && S.demo); if (id === 'sPick') fitFlags(); fitLines(); $('banner').classList.remove('pop'); }
 function hideScreens() { for (const s of SCREENS) $(s).classList.add('hidden'); titleOn(false); }
 const demoOn = () => { if (!S.demo) startDemo(); };   // (there's always a match going on behind the menus)
@@ -8285,7 +8282,7 @@ function updateHud() {
   $('hsc').innerHTML = `<b>${n(0)}</b><b>${n(1)}</b>`;
 }
 function hudTick() {
-  $('skipHint').classList.toggle('hidden', !fsOn() && !cineShown() && !freeOn() && !celOn() && !endOn() && !(gsSkipOn() && gsOn())); $('rpTag').classList.toggle('hidden', !replayOn() || fsOn());
+  $('skipHint').classList.toggle('hidden', S.paused || !fsOn() && !cineShown() && !freeOn() && !celOn() && !endOn() && !(gsSkipOn() && gsOn())); $('rpTag').classList.toggle('hidden', !replayOn() || fsOn());
   if (S.demo || !S.teams.length) return;
   let t;
   if (S.phase === 'pens' && !S.pens.match) t = '';
@@ -8293,7 +8290,7 @@ function hudTick() {
   const el = $('hclk'); if (el.textContent !== t) el.textContent = t;
 }
 let toastTimer = 0;
-function toast(m) { const el = $('toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 1400); }
+function toast(m, ms = 1400) { const el = $('toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), ms); }
 let bannerTimer = 0;
 function banner(big, small) {
   const el = $('banner'); el.innerHTML = esc(big) + (small ? `<small>${esc(small)}</small>` : ''); el.style.setProperty('--len', String(big).length);
@@ -8316,9 +8313,9 @@ function setHint() {
   el.classList.remove('off');   // (it goes once he runs up, so it's not over a corner)
   if (pens && P.humanShoots) el.innerHTML = keyTip(T ? K('Tap') : kb1('shoot') + K('Click'), 'Stop the target') + keyTip(K(T ? 'Hold' : 'Hold ' + keyName(keysOf('shoot')[0])), 'Higher') + keyTip(K('Let go'), 'Shoot') + keyTip(K('Quick tap'), 'Chip', 'x');
   else if (pens) el.innerHTML = keyTip(K(T ? 'Drag' : 'Mouse'), 'Move your gloves') + keyTip('', 'Get behind the ball to catch it', 'x') + ((SAVE[S.diff] || SAVE.normal).tell ? keyTip('', 'The ring shows where it\'s going', 'x') : '');
-  else el.innerHTML = T ? '' : keyTip(moveKeys(true), 'Move') + keyTip(kb1('pass'), 'Pass') + keyTip(kb1('shoot'), 'Shoot') + keyTip(kb1('sprint'), 'Sprint') + keyTip(K('Esc'), 'Pause') + keyTip(K('H'), 'Hide', 'x end');
+  else el.innerHTML = T ? '' : keyTip(moveKeys(true), 'Move') + keyTip(kb1('pass'), 'Pass') + keyTip(kb1('shoot'), 'Shoot') + keyTip(kb1('sprint'), 'Sprint') + (keysOf('tac').length ? keyTip(kb1('tac'), 'Tactics', 'tacs') : '') + keyTip(K('Esc'), 'Pause') + keyTip(K('H'), 'Hide', 'x end');
 }
-function refreshKeyText() { setHint(); }
+function refreshKeyText() { setHint(); $('bTac').title = keysOf('tac').length ? `Tactics (${keyName(keysOf('tac')[0])})` : 'Tactics'; }
 let ctlFrom = 'sTitle', capturedAt = 0;
 const BLOCKED = /^(Escape|Tab|KeyH|F\d{1,2}|Control(Left|Right)|Meta(Left|Right)|Alt(Left|Right)|OS(Left|Right)|ContextMenu|CapsLock|NumLock|ScrollLock|Pause|PrintScreen|Fn|FnLock)$/;
 const actLabel = a => ACTIONS.find(x => x[0] === a)[1].toLowerCase();
@@ -8361,14 +8358,14 @@ function setBinding(a, i, c) {
 function toggleHint() { S.hintOn = !S.hintOn; $('hint').classList.toggle('hidden', !S.hintOn); }
 function focusGame() { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); try { cv.focus({ preventScroll: true }); } catch (e) {} }
 function togglePause() {
-  if (S.demo) return;
-  if (S.paused) { S.paused = false; hideScreens(); clearEdges(); focusGame(); return; }
+  if (S.demo || CUW.f) return;
+  if (S.paused && !cuStill()) { S.paused = false; hideScreens(); clearEdges(); focusGame(); return; }
   if (!inMatch()) return;
   S.paused = true; show('sPause'); $('psResume').focus();
 }
 function beginMatch(a, b, mode) { audioOn(); hideScreens(); $('pdots').classList.add('hidden'); startMatch(a, b, { mode }); S.last = { a, b, mode }; setHint(); setHud(true); ambLevel(.05); focusGame(); fsKickoff(); }
 function beginPens(a, b) { audioOn(); hideScreens(); startPens(a, b, false); S.last = { a, b, mode: 'pens' }; setHud(true); ambLevel(.05); focusGame(); }
-function quitToMenu() { S.paused = false; startDemo(); setHud(false); ambLevel(0); show('sTitle'); }
+function quitToMenu() { cuOff(); S.paused = false; startDemo(); setHud(false); ambLevel(0); show('sTitle'); }
 function showResult() {
   S.phase = 'full'; setHud(false); ambLevel(0);
   const [A, B] = S.teams, P = S.pens, isPens = S.mode === 'pens';
@@ -8382,31 +8379,14 @@ function showResult() {
   if (S.forfeit >= 0) $('rsInfo').textContent = `${S.teams[S.forfeit].d.n} had too many sent off. ${S.teams[1 - S.forfeit].d.n} win by forfeit!`;
   $('rsGoals').innerHTML = [0, 1].map(ti => { const g = S.goals.filter(x => x.t === ti); return g.length ? `<b>${esc(S.teams[ti].d.c)}</b> ` + g.map(x => `${x.name ? esc(x.name) : '#' + x.num} ${x.min}'${x.own ? ' (og)' : ''}`).join(', ') : ''; }).filter(Boolean).join('<br>');
   const btns = [];
-  if (S.mode === 'cup') {
-    if (!S.recorded && S.cup) { S.recorded = true; cupRecord(w === 0 ? S.cup.me : S.teams[1].ti, A.score, B.score, !!(P && P.winner >= 0)); }
-    btns.push(['Continue', showCup]);
+  if (cuPlaying()) {
+    if (!S.recorded) { S.recorded = true; cuResult(w === 0, x, !isPens && !!P && P.winner >= 0); }
+    btns.push(['Continue', cuOnward]);
   } else if (isPens) btns.push(['Menu', quitToMenu], ['New teams', () => openPick('pens')], ['Go again', () => beginPens(S.last.a, S.last.b)]);
   else btns.push(['Menu', quitToMenu], ['New teams', () => openPick('friendly')], ['Rematch', () => beginMatch(S.last.a, S.last.b, 'friendly')]);
   const box = $('rsBtns'); box.innerHTML = '';
   for (const [t, f] of btns) { const el = document.createElement('button'); el.className = f === btns[btns.length - 1][1] ? 'go' : 'do'; el.textContent = t; el.onclick = f; box.appendChild(el); }
   show('sRes');
-}
-const RN = ['Quarter-final', 'Semi-final', 'Final'];
-function matchBox(pr, res, me) {
-  if (!pr) return '<div class="mb"><div class="mt"></div><div class="mt"></div></div>';
-  const row = (t, g, w) => `<div class="mt${res && !w ? ' l' : ''}${t === me ? ' me' : ''}">${LOOK.flag(TEAMS[t])}<span>${esc(TEAMS[t].c)}</span><b>${g ?? ''}</b></div>`;
-  return `<div class="mb">${row(pr[0], res && res.ga, res && res.w === pr[0])}${row(pr[1], res && res.gb, res && res.w === pr[1])}${res && res.pens ? '<div class="pn">on penalties</div>' : ''}</div>`;
-}
-function showCup() {
-  const C = S.cup; if (!C) return quitToMenu();
-  demoOn(); setHud(false); ambLevel(0);
-  const cell = h => `<div class="cell"><i></i>${h}</div>`, col = (t, h) => `<div class="col"><div class="rh">${t}</div>${h}</div>`, won = C.champion >= 0 ? esc(TEAMS[C.champion].n) : '';
-  $('bracket').innerHTML = `<div class="br">${[0, 1, 2].map(r => col(['Quarter-finals', 'Semi-finals', 'Final'][r], [...Array(4 >> r)].map((_, i) => cell(matchBox(C.rounds[r] && C.rounds[r][i], C.results[r] && C.results[r][i], C.me))).join(''))).join('')}${col('Winner', cell(`<div class="mb champ">${LOOK.CUP}${won ? `<span>${won}</span>` : ''}</div>`))}</div>`;
-  const go = $('cupGo'), over = C.champion === C.me || C.out; go.classList.toggle('hidden', over);
-  $('cupQuit').className = over ? 'go' : 'do'; $('cupTitle').textContent = C.champion === C.me ? 'Champions!' : C.out ? 'Knocked out' : RN[C.r];
-  $('cupSub').textContent = over ? `${TEAMS[C.champion].n} win the cup` : `${TEAMS[C.me].n} v ${TEAMS[cupMyMatch()].n}`;
-  show('sCup');
-  if (C.champion === C.me) banner('CHAMPIONS!');
 }
 const pick = { mode: 'friendly', step: 1, mine: null, opp: null };
 // a long name gets smaller letters, or two lines
@@ -8414,7 +8394,7 @@ const sizeUp = () => clamp(Math.min(H / 720, W / 1280), 1, 2);   // (the same as
 const nameFit = n => { const two = n.length > 14 && n.includes(' '); return two ? .72 : Math.min(1, 10.6 / n.length); };
 // as many flags across as makes them biggest on this screen; if they'd be too small to see, they scroll instead. (The gap's .12 of a flag, and one with its name is .85 high, and its 3 px edge)
 function fitFlags() {
-  const G = $('pkGrid'), n = TEAMS.length, w = G.clientWidth - 34, h = G.clientHeight - 34, across = c => w / (c + .12 * (c - 1)), lo = w < 500 ? 92 : 104, big = 156 * sizeUp(); if (!(w > 0)) return;
+  const G = $('pkGrid'), n = G.children.length || TEAMS.length, w = G.clientWidth - 34, h = G.clientHeight - 34, across = c => w / (c + .12 * (c - 1)), lo = w < 500 ? 92 : 104, big = 156 * sizeUp(); if (!(w > 0)) return;
   let fw = 0, cols = 3, top = 0;
   for (let c = 3; c <= 12; c++) { const r = Math.ceil(n / c), f = Math.min(across(c), (h - 3 * r) / (r * .85 + .12 * (r - 1)), big), s = f * (n % c ? .95 : 1); if (s > top + .5) { top = s; fw = f; cols = c; } }
   if (fw < lo) { cols = Math.max(3, Math.floor((w / lo + .12) / 1.12)); fw = Math.min(big, across(cols)); }
@@ -8426,13 +8406,14 @@ addEventListener('resize', () => { fitFlags(); fitLines(); });
 function openPick(mode) { pick.mode = mode; pick.step = 1; pick.mine = null; pick.opp = null; demoOn(); renderPick(); show('sPick'); setHud(false); }
 function renderPick() {
   const s2 = pick.step === 2, sel = s2 ? pick.opp : pick.mine, G = $('pkGrid'), go = $('pkGo');
-  $('pkTitle').textContent = s2 ? 'Pick your opponent' : 'Pick your team';
-  if (G.children.length !== TEAMS.length) G.innerHTML = TEAMS.map((t, i) => ({ t, i })).sort((a, b) => a.t.n.localeCompare(b.t.n)).map(({ t, i }) => `<button class="team" data-i="${i}" style="--k:${nameFit(t.n).toFixed(2)}">${LOOK.flag(t)}<span>${esc(t.n)}</span></button>`).join('');
+  $('pkTitle').textContent = s2 ? 'Pick your opponent' : 'Pick your team'; $('pkNote').textContent = pick.mode === 'cup' ? cuNote() : '';
+  const L = TEAMS.map((t, i) => ({ t, i })).filter(o => pick.mode !== 'cup' || cuK().ok(o.t.c)), id = L.map(o => o.i).join();
+  if (G.dataset.l !== id && (G.dataset.l = id)) G.innerHTML = L.sort((a, b) => a.t.n.localeCompare(b.t.n)).map(({ t, i }) => `<button class="team" data-i="${i}" style="--k:${nameFit(t.n).toFixed(2)}">${LOOK.flag(t)}<span>${esc(t.n)}</span></button>`).join('');
   for (const b of G.children) { const i = +b.dataset.i; b.classList.toggle('on', i === sel); b.setAttribute('aria-pressed', i === sel); b.disabled = s2 && i === pick.mine; }
-  go.disabled = sel == null; go.textContent = pick.mode === 'cup' ? 'Start the cup' : !s2 ? 'Next' : pick.mode === 'pens' ? 'Start shootout' : 'Kick off'; fitLines();
+  go.disabled = sel == null; go.textContent = pick.mode === 'cup' ? 'Go to the draw' : !s2 ? 'Next' : pick.mode === 'pens' ? 'Start shootout' : 'Kick off'; fitLines();
 }
 function pickGo() {
-  if (pick.step === 1) { if (pick.mine == null) return; if (pick.mode === 'cup') { startCup(pick.mine); return; } pick.step = 2; renderPick(); return; }
+  if (pick.step === 1) { if (pick.mine == null) return; if (pick.mode === 'cup') { cuNew(pick.mine); return; } pick.step = 2; renderPick(); return; }
   if (pick.opp == null) return;
   if (pick.mode === 'pens') beginPens(pick.mine, pick.opp); else beginMatch(pick.mine, pick.opp, 'friendly');
 }
@@ -8441,7 +8422,7 @@ function pickGo() {
 // the title's blades of grass: the one you're on goes yellow and grows a bit
 const BLADES = [...document.querySelectorAll('.blade')];
 for (const b of BLADES) for (const k of ['pointerenter', 'focus']) b.addEventListener(k, () => { for (const o of BLADES) o.classList.toggle('on', o === b); });
-document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { audioOn(); openPick(b.dataset.go); });
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { audioOn(); if (b.dataset.go === 'cup') cuCutTo('pick'); else openPick(b.dataset.go); });
 for (const [id, key] of [['segLen', 'len'], ['segDiff', 'diff']]) {
   $(id).querySelectorAll('button').forEach(b => b.onclick = () => {
     $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
@@ -8485,12 +8466,10 @@ $('ctlGrid').onclick = e => {
   const nb = $('ctlGrid').querySelector(`.kb[data-a="${a}"][data-i="${i}"]`); if (nb) nb.focus();
 };
 $('sCtl').onclick = e => { if (capture && !e.target.closest('.kb')) { capture = null; $('ctlMsg').textContent = ''; renderControls(); } };
-$('pkBack').onclick = () => { if (pick.step === 2) { pick.step = 1; pick.opp = null; renderPick(); } else show('sTitle'); };
+$('pkBack').onclick = () => { if (pick.step === 2) { pick.step = 1; pick.opp = null; renderPick(); } else if (pick.mode === 'cup') cuCutTo('pick'); else show('sTitle'); };
 $('pkGrid').onclick = e => { const b = e.target.closest('.team'); if (!b || b.disabled) return; const i = +b.dataset.i; if (pick.step === 2) pick.opp = i; else pick.mine = i; renderPick(); };
-$('pkRand').onclick = () => { let i; do { i = Math.floor(Math.random() * TEAMS.length); } while (pick.step === 2 && i === pick.mine); if (pick.step === 2) pick.opp = i; else pick.mine = i; renderPick(); };
+$('pkRand').onclick = () => { let i; do { i = Math.floor(Math.random() * TEAMS.length); } while (pick.step === 2 && i === pick.mine || pick.mode === 'cup' && !cuK().ok(TEAMS[i].c)); if (pick.step === 2) pick.opp = i; else pick.mine = i; renderPick(); };
 $('pkGo').onclick = pickGo;
-$('cupGo').onclick = () => beginMatch(S.cup.me, cupMyMatch(), 'cup');
-$('cupQuit').onclick = quitToMenu;
 $('psResume').onclick = togglePause;
 $('psRestart').onclick = () => { S.paused = false; const L = S.last; if (!L) return quitToMenu(); if (L.mode === 'pens') beginPens(L.a, L.b); else beginMatch(L.a, L.b, L.mode); };
 $('psQuit').onclick = quitToMenu;
@@ -8500,6 +8479,976 @@ $('bSnd').onclick = () => { muted = !muted; sndIcon(); try { localStorage.setIte
 sndIcon();
 touchWire();
 
+// ---------- the cups ----------
+// Three knockout cups: lose and you're out. Two ways to play each one: full matches, or every round a shoot-out (CU.pens). They're saved after every round.
+// Each has a shape of its own: rings for the World Cup, squares for the Euros, zigzags for the Copa América. It's cut in the grass, its trophy's made of it, and it's how
+// the picture wipes from one part to the next. Each has its own bracket, walk-out and celebration as well. The colours are the same everywhere.
+// CU is what's going on now. Its parts (CUP): pick, team, open (the pattern's mown), bracket, tactics (they're further down), walk, match, lift, lost
+// (fr: there's no cup, only the tactics board, in the middle of a friendly)
+const CU_EU = 'ENG POR SCO WAL IRL FRA ESP GER NED ITA CRO AUT BEL BIH CZE NOR SUI SWE TUR'.split(' '), CU_SA = 'ARG BRA COL ECU PAR URU'.split(' '), CU_NA = 'USA MEX CAN CUW HAI PAN'.split(' ');
+const CUPS = {     // kind: its shape   size: how many teams   ok: who can play in it
+  world: { n: 'World Cup', the: 'the World Cup', kind: 0, size: 32, ok: () => true },
+  euro: { n: 'Euros', the: 'the Euros', kind: 1, size: 16, ok: c => CU_EU.includes(c) },
+  copa: { n: 'Copa América', the: 'the Copa América', kind: 2, size: 8, ok: c => CU_SA.includes(c) || CU_NA.includes(c) }
+}, CUK = Object.keys(CUPS), ROUND = { 32: 'Round of 32', 16: 'Round of 16', 8: 'Quarter-final', 4: 'Semi-final', 2: 'Final' };
+const CU = { on: false, fr: false, cup: 'world', pens: false, part: '', t: 0, pt: 0, v: null, from: null, bk: 1, bd: 1, B: null, E: null, M: null, mowers: 0, look: null, hold: false, drop: false, rev: null, save: { won: {}, on: {}, mine: {}, cup: 'world', pens: false },
+  U: { uT: { value: 0 }, uKind: { value: 0 }, uCut: { value: 1 }, uGold: { value: -9 }, uCards: { value: -9 }, uHop: { value: new THREE.Vector3() }, uRolls: { value: -9 }, uRain: { value: 0 }, uC: { value: new THREE.Vector3(CX, 0, CY) }, uB: { value: new THREE.Vector3(1500, 420, 1100) } } };
+const cuK = () => CUPS[CU.cup], cuKind = () => CU.fr ? 0 : cuK().kind, cuKeyOf = k => k + (CU.pens ? '-pens' : ''), cuKey = () => cuKeyOf(CU.cup), cuPlaying = () => CU.on && CU.part === 'match';
+const RINGW = 128, LANE = (PH + 120) / 11, laneY = i => -60 + (i + .5) * LANE;     // what one mower cuts: how wide a ring is, and a lane from goal to goal
+
+// ----- who plays who -----
+// CU.B: me: your team, rd: the pairs of every round so far, res: their results, r: the round to play next, won: how many you've won, out: you've lost, champ: who's won it all, tac: your tactics
+const cuLast = () => Math.log2(cuK().size) - 1, cuRound = r => ROUND[cuK().size >> r] || '', cuSize = k => `${CUPS[k].size} teams, ${Math.log2(CUPS[k].size)} ${CU.pens ? 'shoot-outs' : 'matches'}`;
+function cuDrawUp(me) {
+  const K = cuK(), n = K.size, by = l => l.map(i => [i, TEAMS[i].r + Math.random() * .9]).sort((a, b) => b[1] - a[1]).map(o => o[0]), all = TEAMS.map((_, i) => i).filter(i => i !== me && K.ok(TEAMS[i].c)), sa = i => CU_SA.includes(TEAMS[i].c);
+  // (in the Copa América all six from South America are in, and guests from further north make it up to eight)
+  const L = by([me, ...(K.kind === 2 ? [...all.filter(sa), ...shuffle(all.filter(i => !sa(i)))] : by(all))].slice(0, n));
+  // the best are kept apart: the top two can only meet in the final, the top four in the semi-finals, and so on
+  for (let a = 2; a < n; a *= 2) L.splice(a, a, ...shuffle(L.slice(a, a * 2)));
+  let o = [0]; while (o.length < n) { const m = o.length * 2; o = o.flatMap(s => Math.random() < .5 ? [s, m - 1 - s] : [m - 1 - s, s]); }
+  const rd = []; for (let i = 0; i < n; i += 2) rd.push([L[o[i]], L[o[i + 1]]]);
+  return CU.B = { me, rd: [rd], res: [], r: 0, won: 0, out: false, champ: -1, tac: null };
+}
+const cuOpp = () => { const B = CU.B, p = (B.rd[B.r] || []).find(p => p.includes(B.me)); return p ? p[p[0] === B.me ? 1 : 0] : -1; };
+// the matches you're not in
+function simMatch(a, b) {
+  const ra = TEAMS[a].r, rb = TEAMS[b].r, ga = poisson(clamp(1.3 + .32 * (ra - rb), .3, 3)), gb = poisson(clamp(1.3 + .32 * (rb - ra), .3, 3));
+  return { w: ga > gb ? a : gb > ga ? b : (Math.random() < .5 + .08 * (ra - rb) ? a : b), ga, gb, pens: ga === gb };
+}
+function simPens(a, b) {
+  const q = .03 * (TEAMS[a].r - TEAMS[b].r), k = [[], []]; let i = Math.random() < .5 ? 0 : 1, w;
+  while ((w = pensWinner(k)) < 0) { k[i].push(Math.random() < clamp(.75 + (i ? -q : q), .5, .95)); i = 1 - i; }
+  const [ga, gb] = k.map(l => l.filter(Boolean).length); return { w: w ? b : a, ga, gb, pens: false };
+}
+// a round goes by. s: your score and theirs. pens: yours was a draw, settled by a shoot-out
+function cuNext(win, s, pens) {
+  const B = CU.B, prs = B.rd[B.r], res = B.res[B.r] = prs.map(p => { if (!p.includes(B.me)) return (CU.pens ? simPens : simMatch)(p[0], p[1]); const f = p[0] === B.me; return { w: win ? B.me : p[f ? 1 : 0], ga: s[f ? 0 : 1], gb: s[f ? 1 : 0], pens }; });
+  if (!B.out) { if (win) B.won++; else B.out = true; } B.r++;
+  if (prs.length === 1) { B.champ = res[0].w; return; }
+  const nx = []; for (let i = 0; i < res.length; i += 2) nx.push([res[i].w, res[i + 1].w]); B.rd.push(nx);
+}
+// your match is over: the rest of the round is too, and it's saved there and then
+function cuResult(win, s, pens) {
+  const B = CU.B, W = CU.save, k = cuKey(); B.at = B.r; cuNext(win, s, pens); while (B.out && B.champ < 0) cuNext();
+  if (B.champ >= 0) delete W.on[k]; else W.on[k] = cuPack(B); if (B.champ === B.me) W.won[k] = (W.won[k] || 0) + 1; cuStore();
+}
+// ----- saving: one of each kind can be on the go. Teams are saved by their codes, so a new team in the game doesn't mix them up -----
+const cuIdx = c => TEAMS.findIndex(t => t.c === c);
+const cuPack = B => ({ me: TEAMS[B.me].c, rd: B.rd.map(r => r.map(p => p.map(i => TEAMS[i].c))), res: B.res.map((r, i) => r.map((m, j) => [B.rd[i][j].indexOf(m.w), m.ga, m.gb, m.pens ? 1 : 0])), ...(B.tac && { tac: B.tac }) });
+// (null if it doesn't add up: a team that's gone, or half a save)
+function cuUnpack(o) {
+  try {
+    const n = cuK().size, me = cuIdx(o.me), rd = o.rd.map(r => r.map(p => p.map(cuIdx))), res = o.res.map((r, i) => r.map(([w, ga, gb, p], j) => ({ w: rd[i][j][w], ga: +ga, gb: +gb, pens: !!p }))), r = res.length;
+    const ok = rd.length === r + 1 && r <= cuLast() && rd.every((l, i) => l.length === n >> (i + 1) && l.every((p, j) => p.length === 2 && p.every((t, h) => t >= 0 && (!i || t === res[i - 1][j * 2 + h].w)))) && res.every((l, i) => l.length === rd[i].length && l.every(m => m.w >= 0 && m.ga >= 0 && m.gb >= 0)) && rd[r].some(p => p.includes(me)) && new Set(rd[0].flat()).size === n;
+    return ok ? { me, rd, res, r, won: r, out: false, champ: -1, tac: cuTacFrom(me, o.tac) } : null;
+  } catch (e) { return null; }
+}
+function cuStore() { CU.save.cup = CU.cup; CU.save.pens = CU.pens; try { localStorage.setItem('jl-cup', JSON.stringify(CU.save)); } catch (e) {} }
+function cuLoad(o) {
+  if (!o || typeof o !== 'object') return; const W = CU.save;
+  for (const c of CUK) for (const p of [false, true]) { CU.cup = c; CU.pens = p; const k = cuKey(), n = o.won && Math.floor(o.won[k]), B = o.on && o.on[k]; if (n > 0) W.won[k] = n; if (B && cuUnpack(B)) W.on[k] = B; }
+  for (const c of CUK) { const t = o.mine ? o.mine[c] : c === 'world' && o.me; if (cuIdx(t) >= 0 && CUPS[c].ok(t)) W.mine[c] = t; }     // (o.me: from when there was only the World Cup)
+  CU.cup = W.cup = CUPS[o.cup] ? o.cup : 'world'; CU.pens = W.pens = !!o.pens;
+}
+
+// ----- what's in the picture (made the first time the cups are opened) -----
+const cuPut = o => { o.visible = false; GL.scene.add(o); return o; };
+// boxes [x, up, y, w, h, d, colour, turn] joined into one shape with its colours in it
+function cuBoxes(list) {
+  const gs = list.map(([x, y, z, w, h, d, c, r]) => { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), n = g.attributes.position.count, k = new Float32Array(n * 3), C = new THREE.Color(c); if (r) g.rotateZ(r); g.translate(x, y, z); for (let i = 0; i < n; i++) C.toArray(k, i * 3); g.setAttribute('color', new THREE.BufferAttribute(k, 3)); return g; }), o = new THREE.BufferGeometry();
+  for (const a of ['position', 'normal', 'color']) { const all = gs.map(g => g.attributes[a].array), f = new Float32Array(all.reduce((s, v) => s + v.length, 0)); let at = 0; for (const v of all) { f.set(v, at); at += v.length; } o.setAttribute(a, new THREE.BufferAttribute(f, 3)); }
+  return o;
+}
+const cuCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+// ----- writing. px: how big the letters are -----
+const cuFont = (g, px) => { g.font = `${px}px "Turf 11", sans-serif`; }, cuWid = (g, s, px) => { cuFont(g, px); return g.measureText(s).width; };
+// no wider than max: smaller letters if it doesn't fit
+function cuText(g, s, x, y, px, max) { const w = cuWid(g, s, px); if (w > max) cuFont(g, px * max / w); g.fillText(s, x, y); }
+// a score, up against the right (end), and where it begins. A small P after it: it went to penalties, and they won
+function cuScore(g, n, p, end, y, px) { g.textAlign = 'right'; if (p) { const w = cuWid(g, 'P', px * .54); g.fillText('P', end, y); end -= w + px * .06; } const w = cuWid(g, n, px); g.fillText(n, end, y); return end - w - px * .2; }
+// a team's flag, as a picture (c) and to put on things (t). f: do this once it's drawn (they take a moment)
+const CU_FLAG = new Map();
+function cuFlag(ti, f) {
+  let o = CU_FLAG.get(ti);
+  if (!o) {
+    const c = cuCanvas(330, 220), g = c.getContext('2d'), im = new Image(); g.fillStyle = TEAMS[ti].h[0]; g.fillRect(0, 0, 330, 220); o = { c, t: texOf(c), ok: false, q: [] }; CU_FLAG.set(ti, o);
+    im.onload = () => { g.drawImage(im, 0, 0, 330, 220); o.t.needsUpdate = true; o.ok = true; for (const f of o.q.splice(0)) f(); if (CU.M) for (const k of CUK) if (CU.M.P[k] && CU.M.P[k].ti === ti) CU.M.P[k].draw(); };
+    im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(LOOK.flag(TEAMS[ti]).replace('<svg class="fl"', '<svg xmlns="http://www.w3.org/2000/svg" width="330" height="220"'));
+  }
+  if (f) { if (o.ok) f(); else o.q.push(f); } return o;
+}
+const cuFlags = () => { for (const i of CU.B.rd[0].flat()) cuFlag(i); };     // (so ask for them early)
+// in a cup the fans wave their country's own flag
+function cuFans() { const on = CU.on && !!CU.M; FANU.uNat.value = on ? 1 : 0; if (on) S.teams.forEach((T, i) => { FANU[i ? 'uFlagB' : 'uFlagA'].value = cuFlag(T.ti).t; }); }
+// The trophies. They're our own, not copies of the real ones: eleven gold blades of grass in a ring; a square silver cup with long straight handles; a silver bowl with a
+// zigzag rim on three steps. bands: one for every round, navy until you've won it. grip, wide: where the hands go
+function cuTrophy(kind) {
+  const M = CU.M, hot = kind ? M.silver : M.gold, g = new THREE.Group(), bands = [], q2 = Math.SQRT2;
+  const add = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; o.userData.dyn = true; g.add(o); return o; };
+  const turn = (n, r0, r1, h, z, m) => { const q = new THREE.CylinderGeometry(r1, r0, h, n); q.rotateY(Math.PI / n); q.translate(0, z + h / 2, 0); return add(q, m); };
+  const tris = T => { const q = new THREE.BufferGeometry().setFromPoints(T.map(v => new THREE.Vector3(...v))); q.computeVertexNormals(); return add(q, hot); };
+  const bar = (x0, z0, x1, z1, w, d) => { const q = new THREE.BoxGeometry(w, hyp(x1 - x0, z1 - z0) + w * .8, d); q.rotateZ(-Math.atan2(x1 - x0, z1 - z0)); q.translate((x0 + x1) / 2, (z0 + z1) / 2, 0); return add(q, hot); };
+  if (kind === 0) {
+    turn(11, 6.2, 5.6, 2.4, 0, M.navy); turn(11, 5.1, 4.7, .6, 2.4, hot); turn(11, 2, 2, 7.4, 3, M.navy);
+    [4, 3.2, 2.8, 2.8, 3.2].forEach((r, i) => bands.push([turn(11, r, r, 1.12, 3.2 + i * 1.38, hot)]));
+    turn(11, 2.2, 4.5, 8.6, 10, hot);
+    for (let i = 0; i < 11; i++) {
+      const a = (i + .5) * TAU / 11, c = Math.sin(a), s = Math.cos(a), top = [25.6, 23, 24.6, 22.4, 25.2, 23.4, 24.8, 22.6, 25.4, 23.2, 24.2][i];
+      const P = [[2, 9.8, .72, .5], [3, 14, 1.02, .7], [4.8, 19.4, 1.1, .6], [6.7, top, 0, 0]].map(([R, z, w, d]) => [[R + d, 0], [R, w], [R - d, 0], [R, -w]].map(([r, e]) => [c * r + s * e, z, s * r - c * e])), T = [];
+      for (let k = 0; k < 3; k++) for (let j = 0; j < 4; j++) { const q = P[k][j], r = P[k][(j + 1) % 4], u = P[k + 1][j], v = P[k + 1][(j + 1) % 4]; T.push(q, r, u, r, v, u); }
+      tris(T);
+    }
+    return { g, bands, hot, n: -1, grip: 5, wide: 4.4 };
+  }
+  if (kind === 1) {
+    turn(4, 4.7 * q2, 4.3 * q2, 2.4, 0, M.navy); [3.6, 3, 2.5, 2.1].forEach((r, i) => bands.push([turn(4, r * q2, r * q2, 1.35, 2.5 + i * 1.6, hot)])); turn(4, 1.7 * q2, 1.7 * q2, 7, 2.4, M.navy);
+    turn(4, 1.9 * q2, 4.1 * q2, 8.4, 8.9, hot); turn(4, 4.1 * q2, 3 * q2, 4.8, 17.3, hot); turn(4, 3 * q2, 4.4 * q2, 3, 22.1, hot); turn(4, 3.9 * q2, 3.9 * q2, .3, 24.95, M.navy);
+    for (const s of [1, -1]) { bar(s * 3.1, 21.3, s * 8, 21.3, 1, 1.5); bar(s * 8, 21.3, s * 8, 12.6, 1, 1.5); bar(s * 8, 12.6, s * 2.9, 12.6, 1, 1.5); }
+    return { g, bands, hot, n: -1, grip: 4.4, wide: 4.4 };
+  }
+  for (const [r, z] of [[8.6, 0], [7, 2.6], [5.4, 5.2]]) {     // (a band here is the eight plates round one step)
+    turn(8, r, r, 2.5, z, M.navy); const b = [], d = r * Math.cos(Math.PI / 8), w = 2 * r * Math.sin(Math.PI / 8) * .7;
+    for (let i = 0; i < 8; i++) { const o = new THREE.BoxGeometry(w, 1.5, .35); o.translate(0, z + 1.25, d); o.rotateY(i * TAU / 8); b.push(add(o, hot)); } bands.push(b);
+  }
+  turn(8, 2.1, 1.5, 2, 7.7, hot); const at = (i, r, z) => { const a = i * TAU / 22; return [Math.sin(a) * r, z, Math.cos(a) * r]; }, rim = j => at(j, j % 2 ? 7.4 : 8.5, j % 2 ? 16 : 20), T = [];
+  for (let i = 0; i < 22; i++) { const A = at(i, 1.4, 9.6), B = at(i + 1, 1.4, 9.6), C = at(i, 6.2, 13), D = at(i + 1, 6.2, 13), E = rim(i), F = rim(i + 1); T.push(A, B, C, B, D, C, C, D, E, D, F, E, C, D, [0, 12.2, 0]); }
+  tris(T); for (const s of [1, -1]) { bar(s * 7.2, 16.6, s * 11.4, 18.6, 1, 1.4); bar(s * 11.4, 18.6, s * 9.4, 13.6, 1, 1.4); bar(s * 9.4, 13.6, s * 4.6, 12.2, 1, 1.4); }
+  return { g, bands, hot, n: -1, grip: 3.9, wide: 7 };
+}
+// what one stands on, with its name on the front and a line or two under it (ti: a team's flag goes before the first of them). on: it's the one you've picked, in yellow
+function cuPlinth() {
+  const c = cuCanvas(768, 460), t = texOf(c), g = new THREE.Group(), box = new THREE.Mesh(new THREE.BoxGeometry(50, 30, 34), new THREE.MeshLambertMaterial()), f = new THREE.Mesh(new THREE.PlaneGeometry(50, 30), new THREE.MeshBasicMaterial({ map: t }));
+  box.position.y = 15; f.position.set(0, 15, 17.1); box.castShadow = box.receiveShadow = true; g.add(box, f);
+  const o = { g, words: null, ti: -1, on: false, draw(words, ti = -1, on = false) {
+    if (words) Object.assign(o, { words, ti, on }); if (!o.words) return; const x = c.getContext('2d'), [big, a, b] = o.words, bg = o.on ? PAL.ochreGold : PAL.inkDark, ink = o.on ? PAL.inkDark : PAL.paperCream, hot = o.on ? PAL.inkDark : PAL.ochreGold;
+    x.fillStyle = bg; x.fillRect(0, 0, 768, 460); box.material.color.set(bg); box.material.emissive.set(bg).multiplyScalar(.3); x.textAlign = 'left';
+    const line = (s, y, px, col, ti = -1) => { const F = ti < 0 ? 0 : px * 1.8, w = cuWid(x, s, px), k = Math.min(1, (694 - F) / w), l = 384 - (w * k + F) / 2; if (F) x.drawImage(cuFlag(ti).c, l, y - px * .83, px * 1.45, px * .97); x.fillStyle = col; cuFont(x, px * k); x.fillText(s, l + F, y - px * .35 * (1 - k)); };
+    if (b) { line(big, 196, 132, ink); line(a, 292, 58, ink, o.ti); line(b, 380, 58, hot); } else { line(big, 224, 140, ink); line(a, 358, 92, hot, o.ti); } t.needsUpdate = true;
+  } };
+  return o;
+}
+// the pattern mown into the pitch. It lies over the usual stripes, under the white lines, and shows as far as the mowers have got (uCut). Kind 3 is just the usual stripes: under the tactics board
+// it's high enough to hide the pitch's own lines
+function cuMown() {
+  const m = new THREE.MeshLambertMaterial({ color: '#FFFFFF' });
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { uKind: CU.U.uKind, uCut: CU.U.uCut, uA: { value: new THREE.Color(PAL.turfBase) }, uB: { value: new THREE.Color('#438F3C') }, uS: { value: new THREE.Color(PAL.turfStripe) } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = (modelMatrix * vec4(position, 1.)).xz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform float uKind, uCut; uniform vec3 uA, uB, uS;\nfloat stripe(float q) { float e = max(fwidth(q), 1e-4); return smoothstep(.5 - e, .5 + e, abs(fract(q * .5) - .5) * 2.); }').replace('#include <color_fragment>', `
+        { const float T = 6.2831853, L = ${LANE.toFixed(3)}; float k; vec3 B = uB;
+          if (uKind > 2.5) { B = uS; k = stripe(vG.x / ${(PW / 20).toFixed(3)} - 1.5); }
+          else if (uKind < .5) { vec2 d = vG - vec2(${CX}., ${CY}.); float a = atan(d.y, d.x), s = T / 11.; if (mod(a + T * .25, T) > uCut * T) discard; k = stripe(cos(mod(a + T * .25 + s * .5, s) - s * .5) * length(d) / ${RINGW}. + .5); }
+          else {
+            float q = (vG.y + 60.) / L, z = (abs(fract(q * .5 + .25) - .5) * 2. - .5) * L * .5, x = vG.x - (uKind < 1.5 ? 0. : z); if (x > mix(-70., ${PW}. + 170., uCut)) discard;
+            k = uKind < 1.5 ? mix(stripe(vG.x / L + .5), 1. - stripe(vG.x / L + .5), stripe(q + .5)) : stripe(x / (L * .72));
+          }
+          diffuseColor.rgb = mix(B, uA, k); }`);
+  };
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(PW + 200, PH + 180), m); o.rotation.x = -Math.PI / 2; o.position.set(CX, .14, CY); o.receiveShadow = true; return o;
+}
+// (all: false for the tactics board in a friendly, which needs no more than the grass and the lines)
+function cuBuild(all = true) {
+  if (!GL.r) return; const M = CU.M || (CU.M = { T: {}, P: {}, own: [] }), navy = PAL.inkDark, white = PAL.paperCream, yellow = PAL.ochreGold, ink = KIT.ink;
+  if (!M.lines) {
+    M.mown = cuPut(cuMown());
+    // the lines of the brackets and of the tactics board
+    M.lines = cuPut(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: '#FFFFFF' }), 260)); M.lines.setColorAt(0, _col.set(white)); M.lines.frustumCulled = false; M.lines.receiveShadow = true;
+  }
+  if (!all || M.mow) return;
+  // the gold and the silver: they reflect a little stadium of their own (sky, dark stands, pale ground)
+  const env = new THREE.Scene(), eg = new THREE.SphereGeometry(10, 32, 24), P = eg.attributes.position, col = new Float32Array(P.count * 3), C = new THREE.Color();
+  for (let i = 0; i < P.count; i++) { const y = P.getY(i) / 10, a = Math.atan2(P.getZ(i), P.getX(i)); C.set(y > .55 ? white : y > .2 ? (Math.sin(a * 3) > .1 ? white : PAL.sky) : y > 0 ? navy : y > -.4 ? (Math.sin(a * 5 + 1) > -.2 ? '#F4F8FA' : PAL.slateMist) : y > -.7 ? PAL.slateMist : '#E4ECF0').toArray(col, i * 3); }
+  eg.setAttribute('color', new THREE.BufferAttribute(col, 3)); env.add(new THREE.Mesh(eg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  const pm = new THREE.PMREMGenerator(GL.r), envMap = pm.fromScene(env, .03).texture, metal = (color, roughness) => new THREE.MeshStandardMaterial({ color, metalness: 1, roughness, envMap, envMapIntensity: 1.35, flatShading: true, side: THREE.DoubleSide }); pm.dispose();
+  M.gold = metal('#FFC53A', .3); M.silver = metal('#EEF3F5', .25); M.navy = new THREE.MeshLambertMaterial({ color: navy, flatShading: true });
+  CUK.forEach((k, i) => { M.T[k] = cuTrophy(i); cuPut(M.T[k].g); M.P[k] = cuPlinth(); cuPut(M.P[k].g); });
+  GL.redraw.push(() => { for (const k of CUK) M.P[k].draw(); for (const b of M.ban || []) b.key = ''; });
+  // eleven mowers, each with a groundskeeper on it
+  M.mow = cuPut(new THREE.InstancedMesh(cuBoxes([[0, 6, 0, 46, 5, 24, navy], [25, 5, 0, 8, 9, 34, white], [13, 14, 0, 20, 12, 18, yellow], [3.5, 17, 0, 1.6, 12, 16, white], [-5, 11, 0, 13, 3.4, 15, navy], [-12.5, 17.5, 0, 3.4, 14, 15, navy], [-25, 13, 0, 15, 15, 25, white], [-25, 21, 0, 17, 2, 27, navy],
+    [12, 5.5, 13.5, 11, 11, 4, ink], [12, 5.5, -13.5, 11, 11, 4, ink], [-14, 7, 14, 14, 14, 5, ink], [-14, 7, -14, 14, 14, 5, ink], [-5, 21, 0, 8.4, 16, 12.5, PAL.terracottaWarm], [-4.5, 33.5, 0, 8, 8.4, 8, KIT.clay], [-4, 38.6, 0, 9.4, 3, 9.4, yellow], [1.6, 37.6, 0, 5, 1.2, 8, yellow], [3, 14, 4, 12, 5, 5, navy], [3, 14, -4, 12, 5, 5, navy], [2, 23, 7, 12, 3.4, 3.4, PAL.terracottaWarm, -.2], [2, 23, -7, 12, 3.4, 3.4, PAL.terracottaWarm, -.2], [8, 23, 0, 1.6, 8, 9, navy, -.5]]), new THREE.MeshLambertMaterial({ vertexColors: true }), 11));
+  M.mow.castShadow = true; M.mow.frustumCulled = false;
+}
+// a lot of bits of paper, all moved by the shader. src: where one of them is (aS: four numbers of its own from 0 to 1)
+function cuPaper(key, n, cols, w, h, src) {
+  const U = CU.U, rng = seeded(n), g = new THREE.PlaneGeometry(w, h), I = new THREE.Matrix4(), m = cuPut(new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), n)); g.setAttribute('aS', new THREE.InstancedBufferAttribute(new Float32Array(n * 4).map(rng), 4));
+  for (let i = 0; i < n; i++) { m.setMatrixAt(i, I); m.setColorAt(i, _col.set(cols[Math.floor(rng() * cols.length)])); } m.frustumCulled = false; m.material.customProgramCacheKey = () => 'paper' + key;
+  m.material.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { uT: U.uT, uGold: U.uGold, uRain: U.uRain, uC: U.uC, uB: U.uB }); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vS;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vS;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aS; uniform float uT, uGold, uRain; uniform vec3 uC, uB; varying float vS;\nvec3 spin(vec3 v, float a, float b) { float c = cos(a), n = sin(a); v.yz = vec2(c * v.y - n * v.z, n * v.y + c * v.z); c = cos(b); n = sin(b); v.xz = vec2(c * v.x - n * v.z, n * v.x + c * v.z); return v; }').replace('#include <begin_vertex>', `vec3 transformed; {\n${src} }`);
+  };
+  return m;
+}
+// ----- what only one of the cups needs, made the first time you play in it -----
+const CARDW = 9, cuOwn = [
+  // the World Cup
+  M => {
+    const U = CU.U, navy = PAL.inkDark, white = PAL.paperCream, yellow = PAL.ochreGold;
+    // the stage it's lifted on: eleven sides
+    M.stage = cuPut(new THREE.Group()); M.stage.position.set(CX, 0, CY); for (const [r, h, z, c] of [[132, 4, 0, navy], [112, 4, 4, white], [106, 1, 8, yellow], [100, .6, 9, PAL.terracottaWarm]]) { const g = new THREE.CylinderGeometry(r, r, h, 11); g.rotateY(Math.PI / 11); g.translate(0, z + h / 2, 0); const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: c, flatShading: true })); m.castShadow = m.receiveShadow = true; M.stage.add(m); }
+    // the two enormous flags the teams walk out between
+    M.huge = [0, 1].map(() => { const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }); m.onBeforeCompile = s => { s.uniforms.uT = U.uT; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.z += sin(position.x * .031 + uT * 3.4) * 4.2 + sin(position.y * .045 - uT * 2.6 + position.x * .02) * 3. + 9.;'); }; const o = cuPut(new THREE.Mesh(new THREE.PlaneGeometry(372, 248, 42, 28), m)); o.rotation.x = -Math.PI / 2; o.receiveShadow = true; return o; });
+    // gold paper out of five cannons round the stage: up fast, then down slowly, and it stays where it lands
+    M.gun = cuPaper('gun', 2400, [yellow, yellow, '#F2B632', yellow, white], 5.6, 3.2, `
+        float i = floor(aS.x * 5.), q = uGold - aS.y * .22 - floor(aS.w * 4.) * 2.6, a0 = (i + .5) / 5. * 6.28318 + .3; float on = step(0., q); q = max(q, 0.); float k = 1.75, e = (1. - exp(-k * q)) / k; vec3 P = vec3(${CX}., 12., ${CY}.) + vec3(cos(a0), 0., sin(a0)) * 118.;
+        float th = aS.z * 6.28318, r = 90. * sqrt(fract(aS.w * 13.7)); vec3 v = vec3(-cos(a0) * 70. + cos(th) * r, 380. + 330. * fract(aS.z * 5.3), -sin(a0) * 70. + sin(th) * r); P += v * e; P.y -= 46. * max(0., q - .5) * smoothstep(.3, 1.6, q); P.x += sin(uT * (1.4 + aS.z) + aS.w * 30.) * 9. * min(1., q); float fl = length(P.xz - vec2(${CX}., ${CY}.)) < 100. ? 10.2 : .9, land = step(P.y, fl); P.y = max(P.y, fl);
+        float a = uT * (3. + 5. * aS.z) + aS.w * 60.; vS = mix(.72 + .28 * abs(cos(a)), 1., land); transformed = P + spin(position, mix(a, 1.5708, land), aS.y * 40. + (1. - land) * uT) * on;`);
+  },
+  // the Euros: a wall of cards in the long stand, two rows of them for every row of seats. First they're checks, then they turn over one after another and make a flag (cuWall)
+  M => {
+    const U = CU.U, cols = 112, rows = 26, n = cols * rows, g = new THREE.PlaneGeometry(CARDW - .5, 8.8), aB = new Float32Array(n * 3), rng = seeded(16), st = STANDS[0], m = M.cards = cuPut(new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), n)), e = d => (rng() - .5) * 2 * d; Object.assign(m, { cols, rows, key: '', half: 1, frustumCulled: false });
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const i = r * cols + c; DUM.position.set(CX + (c - (cols - 1) / 2) * CARDW + e(.3), TER.h0 + r / 2 * TER.H + 27 + e(.4), st.front + st.sg * (r / 2 * TER.D + 3)); DUM.rotation.set(-.3 + e(.05), e(.05), e(.03)); DUM.scale.setScalar(1); DUM.updateMatrix(); m.setMatrixAt(i, DUM.matrix); m.setColorAt(i, _col.set(PAL.paperCream)); _col.set((r + c) % 2 ? PAL.paperCream : PAL.sky).toArray(aB, i * 3); }
+    g.setAttribute('aT', new THREE.InstancedBufferAttribute(new Float32Array(n), 1)); g.setAttribute('aB', new THREE.InstancedBufferAttribute(aB, 3));
+    m.material.onBeforeCompile = s => {
+      Object.assign(s.uniforms, { uCards: U.uCards, uHop: U.uHop, uT: U.uT }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uCards, uT; uniform vec3 uHop; attribute float aT; attribute vec3 aB;').replace('#include <color_vertex>', '#include <color_vertex>\nif (uCards - aT < .15) vColor.rgb = aB;')
+        .replace('#include <begin_vertex>', `vec3 transformed = position; { float up = clamp((uCards + 1.1 - aT * .3) / .25, 0., 1.), d = (instanceMatrix[3].x - uHop.z) / 150.;
+        transformed.y *= max(.04, abs(cos(clamp((uCards - aT) / .3, 0., 1.) * 3.14159))); transformed.y += sin(uT * 2. + aT * 9.) * .35 - (1. - up) * 12. + (uHop.x + uHop.y * exp(-d * d)) * 7. * abs(sin(uT * 7. + aT * 4.)); transformed *= step(.01, up); }`);
+    };
+  },
+  // the Copa América: paper coming down, paper that's landed, and rolls thrown out of the stand (the paper follows the way the roll went)
+  M => {
+    const U = CU.U, white = PAL.paperCream, yellow = PAL.ochreGold, rng = seeded(8), hue = p => rng() < p ? white : rng() < .55 ? yellow : PAL.sky;
+    M.rain = cuPaper('rain', 3200, [white, white, white, white, yellow, PAL.sky], 6, 3.4, `
+        float f = aS.w; vec3 w = vec3(aS.x, fract(aS.y - uT * (42. + 40. * f) / uB.y), fract(aS.z * 7.13)), P = uC + (w - vec3(.5, 0., .5)) * uB; P.x += sin(uT * (1.3 + f) + f * 31.) * 11.; P.z += cos(uT * (1.1 + f) + f * 17.) * 8.;
+        float a = uT * (2. + 5. * f) + f * 60.; vS = .8 + .2 * abs(cos(a)); transformed = P + spin(position, a, aS.x * 40. + uT * 1.4) * step(aS.z * .999, uRain);`);
+    const L = []; for (let i = 0; i < 1500; i++) L.push([CX + (rng() - .5) * 2100, -60 + 1250 * rng() ** 1.7]); L.sort((a, b) => (a[1] > -8) - (b[1] > -8));     // (what's off the pitch comes first: that's all there is of it in a match)
+    M.litter = cuPut(new THREE.InstancedMesh(new THREE.PlaneGeometry(5.5, 3.2), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), L.length)); M.litter.off = L.filter(p => p[1] <= -8).length; M.litter.frustumCulled = false;
+    L.forEach(([x, y], i) => { DUM.position.set(x, .75, y); DUM.rotation.set(-Math.PI / 2, 0, rng() * TAU); DUM.scale.setScalar(.8 + rng() * .5); DUM.updateMatrix(); M.litter.setMatrixAt(i, DUM.matrix); M.litter.setColorAt(i, _col.set(hue(.8))); });
+    const N = 130, SG = 26, A = { aO: [], aV: [], aQ: [], color: [] }, ix = [];
+    for (let i = 0; i < N; i++) {
+      const x = CX + (rng() - .5) * 1500, r = 3 + rng() * 9, v = [(rng() - .5) * 190, 190 + rng() * 150, 230 + rng() * 260], t = rng() * 2.4, c = new THREE.Color(hue(.72)), b = i * (SG + 1) * 2;
+      for (let s = 0; s <= SG; s++) for (const d of [-1, 1]) { A.aO.push(x, 56 + r * 14, -118 - r * 22); A.aV.push(...v); A.aQ.push(t, s / SG, d, i); A.color.push(c.r, c.g, c.b); }
+      for (let s = 0; s < SG; s++) { const o = b + s * 2; ix.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(A.aO.length), 3)); for (const k in A) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(A[k]), k === 'aQ' ? 4 : 3)); g.setIndex(ix);
+    M.rolls = cuPut(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }))); M.rolls.frustumCulled = false;
+    M.rolls.material.onBeforeCompile = s => { s.uniforms.uRolls = U.uRolls; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aO, aV; attribute vec4 aQ; uniform float uRolls;').replace('#include <begin_vertex>', `vec3 transformed; { float T = mod(uRolls, 7.5), q = max(0., T - aQ.x - aQ.y * 1.05), g = 175., tl = (aV.y + sqrt(aV.y * aV.y + 4. * g * (aO.y - 1.))) / (2. * g); q = min(q, tl);
+        vec3 P = aO + aV * q - vec3(0., g * q * q, 0.); P.y = max(P.y, 1.); float w = aQ.y * 9. + aQ.w * 1.7, air = smoothstep(1., 12., P.y); P += vec3(sin(w * 2.), 0., cos(w)) * 5. * aQ.y * air; P += vec3(cos(w * 1.5), sin(w * 1.5) * air, sin(w)) * aQ.z * 1.7; transformed = mix(aO, P, step(0., uRolls) * step(aQ.x, T)); }`); };
+    // the bracket's banners, and the zigzag behind the cup at the top of it
+    M.ban = []; for (let r = 0; r < 3; r++) for (let m = 0; m < 4 >> r; m++) {
+      const c = cuCanvas(700, 420), t = texOf(c), q = new THREE.PlaneGeometry(1, 1, 16, 8), mt = new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide, emissive: '#FFFFFF', emissiveMap: t, emissiveIntensity: .42 }), ph = r * 2.1 + m * 1.3; q.translate(0, -.5, 0);
+      mt.onBeforeCompile = s => { s.uniforms.uT = U.uT; s.uniforms.uP = { value: ph }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT, uP;').replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.z += (sin(position.x * 9. + uT * 2.6 + uP) * 2.6 + sin(position.x * 17. - uT * 3.4 + uP) * 1.1 + 2.) * -position.y;'); };
+      const o = cuPut(new THREE.Mesh(q, mt)), pole = cuPut(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: PAL.inkDark }))); o.receiveShadow = true; M.ban.push({ r, m, c, t, o, pole, key: '' });
+    }
+    const sh = new THREE.Shape(); sh.moveTo(-1, 0); for (let i = 0; i <= 12; i++) sh.lineTo(-1 + i / 6, i % 2 ? 1 : .74); sh.lineTo(1, 0); M.zig = cuPut(new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: PAL.terracottaWarm })));
+  }
+];
+// the wall of cards gets a team's flag. (On an upright phone it's a narrower wall, so all of it's in the picture)
+function cuWall(ti) {
+  const m = CU.M.cards, { cols, rows } = m, n = cuUpr() ? 60 : cols, key = `${ti} ${n}`; if (m.key === key) return; m.key = key; m.half = n * CARDW / 2; const T = m.geometry.attributes.aT, at = c => (c - (cols - n) / 2 + .5) / n, rng = seeded(16);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const q = at(c), k = rng(); T.array[r * cols + c] = q > 0 && q < 1 ? q * 1.5 + k * .22 + r * .004 : 99; } T.needsUpdate = true;
+  const pic = cuFlag(ti).c; cuFlag(ti, () => { if (m.key !== key) return; const { width: w, height: h } = pic, d = pic.getContext('2d').getImageData(0, 0, w, h).data; for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const j = (Math.floor((1 - (r + .5) / rows) * h) * w + clamp(Math.floor(at(c) * w), 0, w - 1)) * 4; m.setColorAt(r * cols + c, _col.setRGB(d[j] / 255, d[j + 1] / 255, d[j + 2] / 255, THREE.SRGBColorSpace)); } m.instanceColor.needsUpdate = true; });
+}
+// the mowers: all in a line like the hand of a clock, side by side from goal to goal, or in a zigzag. k: how far round, or along, they are
+function cuMow(k, dt) {
+  const m = CU.M.mow, s = CU.mowers, K = cuKind(), q = -Math.PI / 2 + k * TAU, w = TAU / 11, a = K ? 0 : q + Math.PI / 2; m.visible = s > .01; if (!m.visible) return;
+  for (let i = 0; i < 11; i++) {
+    const r = (i + .5) * RINGW / Math.cos(((k * TAU + w / 2) % w) - w / 2), x = K ? lerp(-70, PW + 170, k) - 24 + (K === 2 ? (i % 2 ? -.25 : .25) * LANE : 0) : CX + Math.cos(q) * r, y = K ? laneY(i) : CY + Math.sin(q) * r;
+    DUM.position.set(x, .6 * Math.abs(Math.sin(CU.t * 21 + i)), y); DUM.rotation.set(0, -a, 0); DUM.scale.setScalar(1.7 * clamp(s * 1.6 - i * .055, 0, 1) + 1e-4); DUM.updateMatrix(); m.setMatrixAt(i, DUM.matrix);
+    if (dt && Math.random() < dt * 20 && x > -90 && x < PW + 90 && y > -70 && y < PH + 70) PARTS.push({ kind: 'bit', x: x - Math.cos(a) * 44, y: y - Math.sin(a) * 44 + rnd(-14, 14), z: 14, vx: -Math.cos(a) * 60 + rnd(-40, 40), vy: -Math.sin(a) * 60 + rnd(-40, 40), vz: rnd(60, 150), life: .7, c: i % 2 ? PAL.turfShadow : PAL.turfBase, s: 2 });
+  }
+  m.instanceMatrix.needsUpdate = true;
+}
+
+// ----- the scenes -----
+// Made the same way as the ends of a shoot-out (ENDS): init puts everyone in place, tick moves them, cam films it. S.teams[0] is always you. hum: how loud the crowd is, and how clear
+const cuCap = T => penTaker(T), cuOrder = T => { const c = cuCap(T); return [c, ...T.players.filter(p => p !== c)]; }, cuAway = l => l.forEach((p, i) => { ePut(p, -2400 - i * 20, -2400, 0); p.pin = true; });   // (the captain; everyone, with him first; and everyone who isn't needed, out of the way)
+const cuDrum = (v = 1) => { if (AC && !muted) { tone('sine', 118, 48, .2, .75 * v); hiss(.05, .16 * v, 420, .8); } }, cuRoar = (v = 1) => { if (!crowdPlay('roar', 1.25 * v, .02)) sfx('goal'); crowdPlay('roar', .8 * v, .1, 900, .72); };
+const cuChamps = () => banner('CHAMPIONS!', `${S.teams[0].d.n} win ${cuK().the}`);
+// his hands on the cup, wherever E.cup says it is (C.a: which way its two sides point). k: how far he's got hold of it
+function cuGrab(p, C, k = 1) {
+  const R = p.rig; if (!R) return; const T = CU.M.T[CU.cup], v = p.vs || { px: p.x, py: p.y, pz: 0, s: 1 }, c = Math.cos(C.a), n = Math.sin(C.a), w = T.wide * C.s, z = C.z + T.grip * C.s, r = R.r2[0] * c + R.r2[1] * n > 0 ? 1 : -1;
+  const to = s => [v.px + (C.x + c * w * s - v.px) / v.s, v.py + (C.y + n * w * s - v.py) / v.s, v.pz + (z - v.pz) / v.s, k]; p.hnd = [to(r), to(-r)];
+}
+// the cup in front of him, from low by his knees (0), past his chest (.5) to over his head (1). z0: what he's standing on
+const cuHeld = (p, k, z0 = 0, s = .95) => { const q = k < .5 ? eMix([14, 13], [14.5, 30], ease(k * 2)) : eMix([14.5, 30], [3, 56.5], ease(k * 2 - 1)); return { x: p.x + Math.cos(p.face) * q[0], y: p.y + Math.sin(p.face) * q[0], z: z0 + q[1] - CU.M.T[CU.cup].grip * s, a: p.face + Math.PI / 2, s }; };
+// crouching on something: his feet flat on it (z0) and the rest of him that much lower, instead of up on his toes
+function cuFlat(p, z0) {
+  const R = p.rig; if (!R) return; const d = Math.min(R.legs[0].ank[2], R.legs[1].ank[2]) - z0 - 2.4; if (d <= .02) return; p.dz = d; const h = Math.hypot(R.f2[0], R.f2[1]) || 1, f = [R.f2[0] / h, R.f2[1] / h];
+  for (const v of [R.o, R.neck, R.hc, R.cw, R.chest, R.ball, ...R.shirt, ...R.shorts, ...R.legs.flatMap(L => [L.hip, L.knee, L.ank]), ...R.arms.flatMap(A => [A.sh, A.el, A.hand])]) v[2] -= d;
+  for (const L of R.legs) { L.toe = [L.ank[0] + f[0] * FIG.foot, L.ank[1] + f[1] * FIG.foot, z0 + 2.1]; L.heel = [L.ank[0] - f[0] * 1.2, L.ank[1] - f[1] * 1.2, z0 + 2.1]; }
+}
+const cuStand = (x, y, s) => { CU.look = { x, y, z: 30, s, a: 0 }; CU.M.P[CU.cup].draw([cuK().n.toUpperCase(), 'Final']); };   // (on its stand, by the pitch)
+const cuHop = (Q, a) => { Q.thR += .55 * a; Q.knR += 1 * a; Q.thL += .35 * a; Q.knL += .8 * a; };
+// half of how wide the picture is a step away from the camera, for a scene (cuCam makes it wider on a narrow screen)
+const cuWide = fov => Math.min(Math.tan(fov * Math.PI / 360) * Math.max(1, 1.2 * H / W), Math.tan(32 * Math.PI / 180)) * W / H;
+const CUS = {
+  // eleven mowers cut the pattern
+  open: {
+    dur: 5.9, hum: () => [.1, 1500],
+    init(E) { cuAway(S.players); CU.U.uCut.value = 0; CU.mowers = 1; E.k = 0; if (AC && !muted) { tone('sawtooth', 58, 66, 4.6, .07); tone('sawtooth', 87, 99, 4.6, .035); hiss(4.4, .05, 300, .5); } },
+    tick(E, dt) { E.k = clamp((E.t - .55) / 4.1, 0, 1); CU.U.uCut.value = E.k; if (E.t > 5.1) CU.mowers = Math.max(0, CU.mowers - dt * 2); },
+    cam(E, t) {
+      const u = ease((t - .5) / 2.1), up = W < H; if (cuKind()) { const x = lerp(-70, PW + 170, E.k), y = laneY(7), v = E.k * 420; return eMix([Math.max(x - 200, -90), y + 120, 80, x + 30, y - 10, 10, 40], [CX - 330 + v, CY + 1150, up ? 2500 : 1700, CX - 60 + v * .6, CY - 40, 0, 40], u); }
+      const q = -Math.PI / 2 + E.k * TAU, r = 4.5 * RINGW, x = CX + Math.cos(q) * r, y = CY + Math.sin(q) * r, c = -Math.sin(q), s = Math.cos(q); return eMix([x - c * 190 + 60, y - s * 190 + 90, 74, x + c * 30, y + s * 30, 14, 40], [CX, CY + (up ? 900 : 1130), up ? 2700 : 2150, CX, CY + 40, 0, 40], u);
+    }
+  },
+  // ----- before a match, one for each cup -----
+  walk: [
+    // the World Cup: your fans pull their tifo over the end, then the teams walk out side by side between two enormous flags. In the final they walk past the cup, and the other end holds up its cards
+    {
+      dur: 8, hum: () => [.45, 5200],
+      init(E) {
+        E.L = S.teams.map((T, s) => { const L = cuOrder(T); L.forEach((p, i) => { ePut(p, CX + (s ? 27 : -27), CY - 215 - i * 34, Math.PI / 2); p.vy = 50; }); return L; });
+        if (E.final) cuStand(CX, CY - 20, 1.3); CU.M.huge.forEach((m, i) => { const t = cuFlag(S.teams[i].ti).t; if (m.material.map !== t) { m.material.map = t; m.material.needsUpdate = true; } m.position.set(CX + (i ? 1 : -1) * (W < H ? 236 : 318), 0, CY - 10); });
+        E.fan = fsDice(1) ? E.final ? 4.6 : 2.8 : 0; E.dur = this.dur + E.fan; CROWD.tTifo = E.fan; CROWD.tifo = CROWD.cards = .2; crowdEvent('sing', 0, 0, E.dur); crowdEvent('sing', 1, 0, E.dur); CROWD.beat = 0; crowdSay('chant', 0, .9); crowdPlay('roar', .5, .1, 7000);
+      },
+      tick(E) { if (E.t < E.fan) { for (const p of S.players) p.dvx = p.dvy = p.vx = p.vy = 0; return; } E.L.forEach((L, s) => L.forEach(p => { const by = E.final ? Math.exp(-(((p.y - (CY - 20)) / 46) ** 2)) : 0; eGo(p, CX + (s ? 1 : -1) * (27 + 17 * by), p.y + 60, 56); if (E.final && p.y > CY - 190 && p.y < CY - 14) p.eye = { x: CX, y: CY - 20 }; else eEye(p); })); },
+      cam(E, t) {
+        if (t < E.fan) {   // (on a narrow screen it's filmed from further back, so the whole tifo's in the picture)
+          const k = t < 2.8 ? 0 : 1, e = k ? 1 - CROWD.left : CROWD.left, R = k ? 0 : 84 + 450 * H / W / Math.tan(fsEndCam(e, 0, 1, 1, 0)[6] * Math.PI / 360); return [...fsEndCam(e, k ? 130 : -150, k ? 900 : Math.max(930, R + 90), k ? 800 : Math.max(780, R), k ? (t - 2.8) / 1.8 : t / 2.8), 1];
+        }
+        t -= E.fan; const u = ease(t / 5.4), v = ease((t - 3.6) / 4.2), f = E.final ? 0 : 1; return eMix([CX + lerp(34, -10, u), CY + lerp(66 - f * 60, 270, u), lerp(34, 92, u), CX, CY - lerp(24 + f * 90, 60, u), lerp(44 - f * 10, 34, u), 40], [CX, CY + 660, 400, CX, CY - 30, 0, 40], v);
+      }
+    },
+    // the Euros: the teams stand in a line, yours with a hand on their hearts, while everyone behind them holds up a card and it turns into your flag. In the final the cup's in front of them
+    {
+      dur: 7.6, hum: E => [lerp(.3, .62, ease((E.t - 2.4) / 1.6)), 5200],
+      init(E) {
+        S.teams.forEach((T, s) => cuOrder(T).forEach((p, i) => {
+          ePut(p, CX + (s ? 1 : -1) * (24 + i * 21), 84, Math.PI / 2); p.pin = true;
+          finSet(p, 'stand', false, s ? Q => { Q.aTR = Q.aTL = -.28; Q.aKR = Q.aKL = .75; Q.aAR = Q.aAL = .05; Q.hPit = -.08; } : (Q, t, q) => { HH(q, [-3, 6.4, 10.6], null); Q.hPit = -.1; }); p.fin.t = 5;
+        }));
+        if (E.final) cuStand(CX, 146, 1.3); cuWall(S.teams[0].ti); CU.U.uCards.value = -2.5; CROWD.tTifo = 9; crowdEvent('sing', 0, 0, E.dur); CROWD.beat = 0; crowdSay('chant', 0, .8);
+      },
+      tick(E) { CU.U.uCards.value = E.t - 2.5; CU.U.uHop.value.x = .35 * ease((E.t - 4.2) / .8); for (const p of S.players) eEye(p); if (E.t > 2.5 && !E.n) { E.n = true; if (AC && !muted) hiss(2.2, .22, 3200, .7); crowdPlay('roar', .7, .5, 5000); } },
+      cam(E, t) { const u = clamp(t / 3.4, 0, 1), R = Math.max(760, (CU.M.cards.half + 16) / cuWide(40)); return eMix([CX - 262 + 190 * u, 170, 37, CX - 292 + 190 * u, 84, 39, 40], [CX + 6, R - 120, 104, CX, -120, 96, 40], ease((t - 2.9) / 3.6)); }
+    },
+    // the Copa América: they run out into the paper, with the drums going. In the final they run past the cup
+    {
+      dur: 6.4, hum: () => [.6, 6000],
+      init(E) {
+        E.L = S.teams.map((T, s) => { const L = cuOrder(T); L.forEach((p, i) => { ePut(p, CX + (s ? 24 : -24), 250 - i * 31, Math.PI / 2); p.vy = 120; p.sd = (s ? 1 : -1) * (.55 + ((i * 7) % 11) / 11); finSet(p, i ? (i * 5) % 4 === 0 ? 'wings' : null : 'pump', true); }); return L; });
+        if (E.final) cuStand(CX, 690, 1.3); CU.U.uRolls.value = .5; E.b = .2; E.n = 0; for (const i of [0, 1]) crowdEvent('sing', i, 0, E.dur + 2); CROWD.bpm = 60 / .42; CROWD.beat = -.2 / .42;     // (everyone jumps to the drums)
+      },
+      tick(E) { for (const L of E.L) L.forEach((p, i) => { const far = clamp((p.y - 260) / 420, 0, 1); eGo(p, CX + Math.sign(p.sd) * 24 + p.sd * (W < H ? 34 : 130) * far, p.y + 90, 148 - (i % 3) * 5); eEye(p); }); if (E.t > E.b) { if (!E.n) cuRoar(.8); E.b += E.n++ % 4 === 3 ? .21 : E.n % 5 === 0 ? .21 : .42; cuDrum(.55); } },
+      cam(E, t) { const u = ease(t / 6.4), v = (E.final && W < H ? 828 : 800) + 124 * (t < 1 ? 0 : t < 2 ? (t - 1) ** 2 / 2 : t - 1.5); return [CX + lerp(W < H ? -3 : -20, W < H ? 6 : 14, u), v, lerp(20, 46, u), CX, v - 560, lerp(66, 58, u), 44]; }
+    }
+  ],
+  // ----- you've won it, one for each cup. act: the words on the button until done -----
+  lift: [
+    // the World Cup: up it goes. They crouch round him with their fingers going: hold to lift it, let go early to tease them
+    {
+      act: 'Hold to lift it', done: E => E.up != null, hum: E => E.up == null ? [.3, 3000] : [.75, 7000],
+      init(E) {
+        const T = S.teams[0], c = E.H = cuCap(T), M = E.M = T.players.filter(p => p !== c), spot = [[-26, 6], [26, 6], [-51, 0], [51, 0], [-13, -25], [13, -25], [-39, -27], [39, -27], [-64, -26], [64, -26]]; cuAway(S.teams[1].players);
+        ePut(c, CX, CY + 30, Math.PI / 2); M.forEach((p, i) => ePut(p, CX + spot[i][0], CY + 30 + spot[i][1], Math.PI / 2)); T.players.forEach((p, i) => { p.pin = true; p.z = 9.6; p.ho = i * 1.7; });
+        E.k = 0; E.up = null; E.nd = .3; E.cup = cuHeld(c, 0, 9.6);
+        finSet(c, 'stand', false, Q => { const k = 1 - E.k; Q.pit = .42 * k - .05; Q.thR = Q.thL = .75 * k; Q.knR = Q.knL = 1.15 * k; Q.hPit = -.12 - .16 * E.k; Q.abR = Q.abL = .2; if (E.up != null) cuHop(Q, E.air || 0); });
+        for (const p of M) finSet(p, 'crouch', false, (Q, t, q) => { const c = 1 - E.k * .75, w = 1 - E.k; Q.thR *= c; Q.thL *= c; Q.knR *= c; Q.knL *= c; Q.pit *= c; Q.aTR = lerp(1.35, 2.3, E.k) + .2 * w * Math.sin(t * 21 + q.idx); Q.aTL = lerp(1.35, 2.3, E.k) + .2 * w * Math.sin(t * 19 + q.idx * 2); Q.aKR = .5 + .3 * w * Math.sin(t * 23 + q.idx * 3); Q.aKL = .5 + .3 * w * Math.sin(t * 25 + q.idx); });
+      },
+      tick(E, dt) {
+        // (left alone, he teases them twice and then lifts it himself)
+        const c = E.H, h = CU.hold || !E.mine && (E.t > 1.9 && E.t < 2.35 || E.t > 3.5 && E.t < 3.95 || E.t > 5.2) || E.t > 12;
+        if (E.up == null) {
+          if (h && !E.h) cuDrum(1.1); E.h = h; E.k = clamp(E.k + (h ? dt / .8 : -dt / .28), 0, 1); if (E.t > E.nd) { E.nd = E.t + lerp(.34, .11, E.k); cuDrum(.3 + .4 * E.k); }
+          if (E.k >= 1) { E.up = E.t; cuRoar(1.1); crowdEvent('goal', 0, 0, 20); CU.hold = false; for (const p of E.M) finSet(p, p.idx % 4 === 3 ? 'pump' : 'hop', false, (Q, t, q) => { cuHop(Q, q.air || 0); const a = .22 * Math.sin(E.t * 9 + q.ho); Q.aTR += a; if (q.idx % 4 !== 3) Q.aTL -= a; }); }
+        }
+        const u = E.up == null ? -1 : E.t - E.up, k = u < 0 ? E.k * .62 : lerp(.62, 1, ease(u / .2)); CU.U.uGold.value = u;
+        const jump = p => u < 0 ? 0 : u < .62 ? Math.sin(Math.PI * clamp((u - (p === c ? .1 : .02)) / .55, 0, 1)) : Math.max(0, Math.sin((u - .62) * (p === c ? 5.4 : 6.6) + p.ho * (u < 2 ? .2 : 1))) * (p === c ? .45 : .8);
+        E.air = jump(c); c.z = 9.6 + 15 * E.air; for (const p of E.M) { p.air = jump(p); p.z = 9.6 + 17 * p.air; p.eye = E.cup; }
+        E.cup = cuHeld(c, k, c.z); if (u > 0) E.cup.z += 1.6 * Math.sin(u * 9); cuGrab(c, E.cup); eEye(c);
+        if (u > .5 && !E.bn) { E.bn = true; cuChamps(); } if (u > (E.nr || 2.4)) { E.nr = u + 2.6; crowdPlay('roar', .85, 0, 7000); }
+      },
+      cam(E, t) {
+        const u = E.up == null ? 0 : t - E.up, h = ease(u / .45), v = ease((u - 2.4) / 8), a = Math.PI / 2 - .12 + .3 * ease(u / 4) + .6 * v, r = lerp(lerp(lerp(168, 150, ease(t / 5)), 186, h), 410, v), z = lerp(lerp(lerp(44, 34, ease(t / 5)), 30, h), 235, v); return [CX + Math.cos(a) * r, CY + 26 + Math.sin(a) * r, z, CX, CY + 24 - 70 * v, lerp(38, 62, h) - 52 * v, 38];
+      }
+    },
+    // the Euros: it goes down the line in front of the wall of cards, and everyone gets a go. Every press passes it on. st: he's lifting it (0), it's up (1), coming down (2), on its way to the next man (3)
+    {
+      act: 'Pass it on', done: E => E.i > 10, hum: E => E.i > 10 ? [.75, 7000] : E.st === 1 ? [.6, 6500] : [.34, 4500],
+      init(E) {
+        const T = S.teams[0], [c, ...M] = cuOrder(T), L = E.L = [c, ...M.filter(p => !p.gk), ...M.filter(p => p.gk)]; cuAway(S.teams[1].players); E.y = 30; E.i = E.st = 0; E.q = -1.6; E.x = CX - 5 * 23; E.rip = 0; E.rx = E.x;
+        L.forEach((p, i) => { ePut(p, CX + (i - 5) * 23, E.y, -Math.PI / 2); p.pin = true; p.ho = i; p.air = p.arms = 0; }); cuWall(T.ti); CU.U.uCards.value = 9; E.cup = cuHeld(c, .5);
+        for (const p of L) finSet(p, 'link', false, (Q, t, q) => { const a = q.arms; cuHop(Q, q.air); if (a) for (const s of 'RL') { Q['aT' + s] = lerp(Q['aT' + s], 2.65, a); Q['aA' + s] = lerp(Q['aA' + s], .45, a); Q['aK' + s] = lerp(Q['aK' + s], .3, a); } Q.hPit = -.14 * a; });
+      },
+      tap(E) { if (E.st === 1) { E.st = 2; E.q = 0; } else E.go = true; },
+      tick(E, dt) {
+        const L = E.L, D = [.34, E.go ? .1 : .5, .26, .3].map(d => d * (E.i < 2 ? 1 : E.i < 5 ? .86 : .74)); let q = 0;
+        if (E.i < 11) {
+          E.q += dt / D[E.st]; if (E.q >= 1) {
+            if (E.st === 1) E.go = false; E.q = 0; E.st = (E.st + 1) % 4; if (!E.st) E.i++;
+            if (E.st === 1) { E.rip = 1; E.rx = L[E.i].x; if (E.i < 10) { crowdPlay('roar', .5 + .03 * E.i, 0, 7000); cuDrum(.7); crowdEvent('goal', 0, 0, .9); } else { E.i = 11; E.t1 = E.t; cuRoar(1.1); crowdEvent('goal', 0, 0, 20); CU.U.uCards.value = -.01; cuChamps(); } }     // (the last man: everybody goes mad, and the cards turn over all over again)
+          }
+          q = clamp(E.q, 0, 1);
+        }
+        CU.U.uCards.value += dt; const last = E.i > 10, p = L[Math.min(E.i, 10)], u = last ? E.t - E.t1 : 0; E.rip = Math.max(0, E.rip - dt / 1.1); CU.U.uHop.value.set(last ? lerp(.9, .3, ease((u - 3) / 4)) : 0, E.rip, E.rx);
+        for (const o of L) {
+          const on = last || E.st === 1 || E.st === 0 && q > .5, a = last ? Math.max(0, Math.sin(u * 6.4 + o.ho * (u < 1.2 ? 0 : 1.9))) * .8 : E.st === 1 ? Math.sin(Math.PI * q) * (o === p ? .5 : .75) : 0;
+          o.hnd = null; o.arms = clamp(o.arms + (on && o !== p ? dt : -dt) / .16, 0, 1); o.air = lerp(o.air, a, Math.min(1, dt * 22)); o.z = Math.max(.01, 13 * o.air); o.eye = E.cup;
+        }
+        E.cup = cuHeld(p, last || E.st === 1 ? 1 : E.st === 0 ? lerp(.5, 1, ease(q / .8)) : E.st === 2 ? lerp(1, .5, ease(q)) : .5, p.z);
+        if (E.st === 3 && !last) { const n = L[E.i + 1], b = cuHeld(n, .5), k = ease(q); E.cup = Object.assign(E.cup, { x: lerp(E.cup.x, b.x, k), y: lerp(E.cup.y, b.y, k) - 3 * Math.sin(Math.PI * k), z: lerp(E.cup.z, b.z, k) }); cuGrab(n, E.cup, ease(q * 1.6)); cuGrab(p, E.cup, 1 - ease(q * 1.7 - .7)); } else cuGrab(p, E.cup);
+        E.x += (E.cup.x - E.x) * Math.min(1, 3.4 * dt); if (last && u > (E.nr || 2)) { E.nr = u + 2.6; crowdPlay('roar', .85, 0, 7000); }
+      },
+      cam(E, t) {
+        if (E.i > 10) { const u = ease((t - E.t1) / 6), k = W < H ? lerp(-12, 26, u) : 0; return [CX + lerp(218, 176, u), -70, lerp(24, 46, u), CX + lerp(104, 62, u) + k, E.y + 6, lerp(52, 44, u), 50]; }
+        const v = ease(t / 2.4); return [E.x + lerp(-70, 26, v), E.y + lerp(120, 176, v), lerp(28, 40, v), E.x + 4, E.y - 60, lerp(46, 62, v), 40];
+      }
+    },
+    // the Copa América: he's carried round on two team-mates' shoulders through the paper, and everyone jumps to the drum. Every press bangs it
+    {
+      act: 'Bang the drum', done: E => E.n > 5, hum: E => E.rs ? [.75, 7000] : [.45, 5000], from: E => E.f + lerp(.62, -.75, ease(E.t / 17)),     // (from: which side of him it's filmed from)
+      init(E) {
+        const T = S.teams[0], [c, ...M] = cuOrder(T), b = M.slice().sort((p, q) => htOf(p) - htOf(q)); let j = 1; for (let i = 1; i < b.length - 2; i++) if (htOf(b[i + 1]) - htOf(b[i]) < htOf(b[j + 1]) - htOf(b[j])) j = i;     // (the two who are nearest each other's height carry him)
+        E.H = c; E.C = [b[j], b[j + 1]]; E.O = M.filter(p => !E.C.includes(p)); cuAway(S.teams[1].players); E.f = -.2; E.x = CX - 230; E.y = CY + 190; E.n = 0; E.bt = .6; E.k = .55; E.va = this.from(E); E.open = [E.va - .39, .6]; CU.U.uRolls.value = .4; CROWD.bpm = 60 / .46;
+        ePut(c, E.x, E.y, E.f); c.pin = true; c.z = 24; finSet(c, 'seat', false, Q => { Q.hPit = -.24; Q.pit = -.05; }); const q = Math.cos(E.f), s = Math.sin(E.f);
+        E.C.forEach((p, i) => { const o = i ? -11.5 : 11.5; ePut(p, E.x - q * 3 - s * o, E.y - s * 3 + q * o, E.f); finSet(p, 'carry', true); }); E.O.forEach((p, i) => { const a = i * TAU / 8 + .4; ePut(p, E.x + Math.cos(a) * 46, E.y + Math.sin(a) * 46, a + Math.PI); p.nj = 1e9; }); crowdEvent('sing', 0, 0, 9);
+      },
+      tap(E) { E.n++; E.bt = E.t; },
+      tick(E, dt) {
+        const c = E.H, C = E.C; E.f += .085 * dt; const q = Math.cos(E.f), s = Math.sin(E.f), v = 34; E.x += q * v * dt; E.y += s * v * dt;
+        if (E.t >= E.bt) {
+          E.bt = E.t + .46; E.n += .34; E.hit = E.t; CROWD.beat = Math.round(CROWD.beat); cuDrum(.95); for (const p of E.O) { p.jvz = 118 * JUMP * rnd(.88, 1.08); p.jz = Math.max(p.jz, .01); }
+          if (E.n > 1.6 && !E.rs) { E.rs = true; cuRoar(1.05); crowdEvent('goal', 0, 0, 20); cuChamps(); }
+        }
+        if (E.rs) E.k = Math.min(1, E.k + dt / .5); if (E.rs && E.t > (E.nr || 5)) { E.nr = E.t + 2.6; crowdPlay('roar', .85, 0, 7000); }
+        C.forEach((p, i) => { const o = i ? -11.5 : 11.5, x = E.x - q * 3 - s * o, y = E.y - s * 3 + q * o; p.dvx = q * v + (x - p.x) * 6; p.dvy = s * v + (y - p.y) * 6; p.faceTo = E.f; eEye(p); });
+        const mx = (C[0].x + C[1].x) / 2 + q * 3, my = (C[0].y + C[1].y) / 2 + s * 3, b = E.hit == null ? 0 : Math.max(0, 1 - (E.t - E.hit) / .3); c.x = mx; c.y = my; c.face = E.f;
+        if (C[0].rig && C[1].rig && c.rig) {
+          const h = (C[0].rig.arms[1].sh[2] + C[1].rig.arms[0].sh[2]) / 2; c.z = Math.max(.01, lerp(c.z, h + 3.4 - (c.rig.o[2] - c.jz) + 1.6 * b, .5));     // (he sits on their shoulders, and they hold his shins)
+          C.forEach((p, i) => { const L = c.rig.legs[i], z = [0, 1, 2].map(j => lerp(L.knee[j], L.ank[j], .35)); p.hnd = [[z[0] + q * 3.4, z[1] + s * 3.4, z[2], .95], [z[0] + q * 3.4, z[1] + s * 3.4, z[2] + 4, .95]]; });
+          const z = c.vs ? c.vs.pz + (c.rig.o[2] - c.vs.pz) * c.vs.s : c.rig.o[2], k = eMix([11, 13], [1.5, 30.5], ease(E.k * 2 - 1)); E.cup = { x: mx + q * k[0], y: my + s * k[0], z: z + k[1] - CU.M.T[CU.cup].grip * .95 + 3 * b * E.k, a: E.f + Math.PI / 2, s: .95 }; cuGrab(c, E.cup);
+        }
+        // (the rest dance round him, but leave a gap for the camera: it's in the middle of it as the cup goes up)
+        const va = this.from(E); eEye(c); if (E.slots) for (const [, o] of E.slots) o[0] += va - E.va + .24 * Math.cos((E.t - 3) * .6) * dt; E.va = va; eRing(E, c, E.O, 190, 36); for (const p of E.O) p.nj = 1e9;
+      },
+      cam(E, t) { const k = ease(t / 17), a = this.from(E), r = lerp(150, 200, k); return [E.x + Math.cos(a) * r, E.y + Math.sin(a) * r, lerp(24, 74, k), E.x, E.y, lerp(52, 50, k), 42]; }
+    }
+  ],
+  // you've lost the final: past the cup, and he can't help looking
+  lost: {
+    hum: () => [.16, 1100],
+    init(E) {
+      const [A, B] = S.teams, c = E.H = cuCap(A), M = A.players.filter(p => p !== c), y = E.y = CY - 74; cuStand(CX, CY - 20, 1.35); E.O = B.players; E.W = { x: CX + 120, y: CY - 400 };
+      ePut(c, CX - 172, y + 6, 0); E.w = 0; finSet(c, 'arm', true); M.forEach((p, i) => { ePut(p, CX + 60 + i * 33, y - 26 + (i % 2) * 14, 0); finSet(p, i % 4 === 1 ? 'head' : 'arm', true); p.vx = 42; });
+      E.O.forEach((p, i) => { const a = i * TAU / 11; ePut(p, E.W.x + Math.cos(a) * 40, E.W.y + Math.sin(a) * 40, a + Math.PI); }); crowdEvent('goal', 1, 0, 12); CROWD.tm.heads[0] = 12; crowdPlay('groan', .9, .05, 3000, .85); crowdPlay('roar', .35, .2, 700, .95); confetti(B, E.W.x, E.W.y);
+    },
+    tick(E, dt) {
+      const c = E.H, stop = c.x > CX - 66 && E.w < 2.9; if (stop) E.w += dt; for (const p of S.teams[0].players) if (p !== c) { eGo(p, p.x + 50, p.y, 40); eEye(p); }
+      if (stop) { c.dvx = c.dvy = 0; c.faceTo = 1.05; c.eye = { x: CX, y: CY - 20 }; } else { eGo(c, c.x + 50, E.y + 6, 45); if (c.x > CX - 120 && c.x < CX + 10) c.eye = { x: CX, y: CY - 20 }; else eEye(c); }
+      eRing(E, E.W, E.O, 235, 26);
+    },
+    // (further back on a narrow screen: him and the whole stand. And looking down far enough for the words on it to be clear of the bar)
+    cam(E, t) {
+      const u = ease(t / 9), y = CY + lerp(96, 88, u) + Math.max(0, 63.5 / cuWide(42) - 93), z = lerp(40, 36, u), D = y - CY + 60, h = Math.tan(21 * Math.PI / 180) * Math.max(1, 1.2 * H / W), bar = $('sCup').querySelector('.bar').offsetHeight / H;
+      const low = Math.atan((z - 4) / (y - CY + 3)) - Math.atan((1 - 2 * bar) * h); return [CX + lerp(34, 12, u), y, z, CX - lerp(14, 2, u) - (H > W ? 8 : 0), CY - 60, Math.min(lerp(44, 42, u), z - D * Math.tan(low)), 42];
+    }
+  }
+};
+
+// ----- the brackets. The World Cup's is laid out on the grass, in from both goal lines to the cup on the centre spot. The Euros' goes from one goal to the cup in the other. The Copa América's hangs in the stand -----
+const cuUpr = () => H > W * 1.02;       // (on an upright phone they're filmed from the end, so they go up the screen)
+// on the grass: where a match goes, how big its card is (w, h) and what's on it (ty: 0 flag, code, score; 1 flag, score; 2 only the flags; 3 flag, name, score; 4 the code under the flag). The World Cup final's two teams have a card each
+function cuSpot(r, m) {
+  const n = cuK().size >> (r + 1), c = n / 2, u = cuUpr();
+  if (cuKind()) { const q = (u ? [[150, 222, 480, 4], [830, 430, 250, 0], [1390, 450, 260, 0], [1950, 560, 320, 0]] : [[-70, 580, 180, 3], [700, 590, 190, 3], [1440, 590, 210, 3], [2180, 640, 240, 3]])[r]; return { x: q[0], y: CY + ((m + .5) / n - .5) * PH, w: q[1], h: q[2], ty: q[3], s: 1 }; }
+  if (n === 1) return { x: CX, y: CY, two: true }; const q = (u ? [[36, 222, 316, 2], [440, 420, 236, 0], [806, 440, 246, 0], [1120, 480, 260, 0]] : [[-222, 410, 180, 0], [258, 222, 188, 1], [574, 244, 214, 1], [908, 272, 238, 1]])[r];
+  return { x: m < c ? q[0] : PW - q[0], y: CY + ((m % c + .5) / c - .5) * PH, w: q[1], h: q[2], ty: q[3], s: m < c ? 1 : -1 };
+}
+const cuFinal = i => cuUpr() ? { x: CX + (i ? 90 : -90), y: CY + (i ? 520 : -520), w: 500, h: 150 } : { x: CX + (i ? 252 : -252), y: CY, w: 214, h: 140 };
+// how long ago a result was shown (below 0: not yet). A new round comes up one match after another, yours last
+function cuSeen(r, m) {
+  const B = CU.B, V = CU.rev; if (!B.res[r]) return -1; if (V == null || r < V) return 1e9; const n = B.res[r].length, g = Math.min(.09, .9 / n);
+  return CU.pt - .7 - 1.5 * (r - V) - (B.rd[r][m].includes(B.me) ? n * g + .3 : m * g);
+}
+const cuIn = m => { if (!CU.drop) return 1e9; const B = CU.B, n = B.rd[0].length, g = Math.min(.12, 1.7 / n); return CU.pt - .2 - (B.rd[0][m].includes(B.me) ? n * g + .45 : m * g); };   // (the same for the first round coming in after the draw)
+// who's in it by now: [team, how long he's been there] or null
+const cuWho = (r, m, i) => { const B = CU.B; if (r === 0) { const t = cuIn(m); return t > 0 ? [B.rd[0][m][i], t] : null; } const t = B.rd[r] ? cuSeen(r - 1, m * 2 + i) - .85 : -1; return t > 0 ? [B.rd[r][m][i], t] : null; };
+const cuRes = (r, m) => cuSeen(r, m) > 0 ? CU.B.res[r][m] : null, cuName = ti => ({ BIH: 'Bosnia', CZE: 'Czechia' })[TEAMS[ti].c] || TEAMS[ti].n;
+// one team's line on a card: yours is yellow, and white once you're out
+function cuRow(x, y, w, h, [ti, t], res, i, ty) {
+  const g = ctx, me = ti === CU.B.me, lost = res && res.w !== ti, pop = 1 + .5 * (1 - ease(t / .22)), n = res ? i ? res.gb : res.ga : null, p = !!res && res.pens && !lost, c = TEAMS[ti].c;
+  if (me) { g.fillStyle = lost ? PAL.paperCream : PAL.ochreGold; g.fillRect(x, y, w, h); } g.globalAlpha = lost ? .5 : 1; g.fillStyle = me ? PAL.inkDark : PAL.paperCream; g.textBaseline = 'alphabetic';
+  const fl = (cx, cy, fh) => { const q = fh * pop; g.drawImage(cuFlag(ti).c, cx - q * .75, cy - q / 2, q * 1.5, q); };
+  if (ty === 2) fl(x + w / 2, y + h / 2, Math.min(h * .84, w * .6));
+  else if (ty === 4) {
+    const fh = Math.min(h * .56, w * .6), by = y + h * .92, s = n == null ? c : `${c} ${n}`; let px = h * .3, a = cuWid(g, s, px), b = p ? cuWid(g, 'P', px * .54) + px * .06 : 0; const k = Math.min(1, w * .94 / (a + b)); px *= k; a *= k; b *= k; fl(x + w / 2, y + h * .06 + fh / 2, fh);
+    const l = x + (w - a - b) / 2; g.textAlign = 'left'; cuFont(g, px); g.fillText(s, l, by); if (p) { cuFont(g, px * .54); g.fillText('P', l + a + px * .06, by); }
+  } else {
+    const by = y + h * .775, end = n == null ? x + w - h * .22 : cuScore(g, n, p, x + w - h * .22, by, h * .78), fh = ty === 1 ? Math.min(h * .68, (end - x - h * .2) / 1.5) : h * .68, q = Math.min((h - fh) / 2, h * .17), tx = x + q + fh * 1.5 + h * .22; fl(x + q + fh * .75, y + h / 2, fh);
+    if (ty !== 1) { g.textAlign = 'left'; cuText(g, ty === 3 ? cuName(ti) : c, tx, by, h * .78, (ty === 3 ? Math.min(end, x + w - h * .81) : end) - tx); }     // (a name leaves room for the score from the start)
+  }
+  g.globalAlpha = 1;
+}
+function cuEmpty(x, y, w, h, c) { const q = clamp(h * .05, 2, 4), a = ctx.globalAlpha; cutBox(x + q / 2, y + q / 2, w - q, h - q, c); ctx.fillStyle = PAL.turfShadow; ctx.globalAlpha = a * .3; ctx.fill(); ctx.globalAlpha = a; ctx.strokeStyle = PAL.paperCream; ctx.lineWidth = q; ctx.lineJoin = 'miter'; ctx.stroke(); }
+// a card with one team on it, or two
+function cuCard(x, y, w, h, r, m, ty, only) {
+  const who = [0, 1].map(i => only == null || only === i ? cuWho(r, m, i) : null), c = Math.min(h * (only == null ? .1 : .16), w * .16), res = cuRes(r, m), n = only == null ? 2 : 1; if (!who[0] && !who[1]) { cuEmpty(x, y, w, h, c); return; }
+  ctx.save(); cutBox(x, y, w, h, c); ctx.fillStyle = PAL.inkDark; ctx.fill(); ctx.clip(); who.forEach((o, i) => { if (o) cuRow(x, y + (n === 1 ? 0 : i * h / 2), w, h / n, o, res, i, ty); }); ctx.restore();
+}
+// how many pixels a step on the pitch is, at a place
+const cuPpu = (x, y) => { _b.set(x, 0, y).applyMatrix4(GL.cam.matrixWorldInverse); return H / 2 / Math.tan(GL.cam.fov * Math.PI / 360) / Math.max(1, -_b.z); };
+function cuCards() {
+  if (cuKind() === 2) return; const R = cuLast();
+  for (let r = 0; r <= R; r++) for (let m = 0; m < cuK().size >> (r + 1); m++) {
+    const P = cuSpot(r, m), t = r ? CU.drop ? CU.pt - .5 - r * .25 : 1e9 : cuIn(m); if (t <= 0) continue;
+    if (P.two) { for (const i of [0, 1]) { const Q = cuFinal(i), k = cuPpu(Q.x, Q.y), [x, y] = scr(Q.x, Q.y, 0); cuCard(x - Q.w * k / 2, y - Q.h * k / 2, Q.w * k, Q.h * k, r, m, cuUpr() ? 0 : 1, i); } continue; }
+    const k = cuPpu(P.x, P.y), [x, y] = scr(P.x, P.y, 0), w = P.w * k, h = P.h * k, d = r ? 0 : (1 - ease(t / .26)) * 54 - (t > .26 && t < .42 ? 5 * Math.sin((t - .26) / .16 * Math.PI) : 0);   // (they drop, and bounce a little)
+    if (!r && t < .26) ctx.globalAlpha = ease(t / .12); cuCard(x - w / 2, y - h / 2 - d, w, h, r, m, P.ty); ctx.globalAlpha = 1;
+  }
+}
+// in the stand: where a banner hangs, one row above another (z: its top edge), and how far it's unrolled (.1: still rolled up on its pole)
+function cuCloth(r, m) { const n = 4 >> r, u = cuUpr(); return { x: CX + (m + .5 - n / 2) * (u ? 160 : 172) * (1 << r), y: [-100, -156, -210][r], z: (u ? [116, 236, 356] : [92, 166, 240])[r], w: u ? 150 : 146, h: u ? 92 : 62 }; }
+const cuRoll = (r, m) => Math.max(.1, ease(Math.max(...[0, 1].map(i => { const o = cuWho(r, m, i); return o ? o[1] : 0; })) / .45));
+function cuCloths(on) {
+  const M = CU.M, Z = M.zig; Z.visible = on; if (on) { const P = cuCloth(2, 0); Z.position.set(P.x, P.z - 4, P.y - 16); Z.scale.set(P.w * .52, cuUpr() ? 128 : 84, 1); }
+  for (const b of M.ban) {
+    b.o.visible = b.pole.visible = on; if (!on) continue; const P = cuCloth(b.r, b.m), k = cuRoll(b.r, b.m), who = [0, 1].map(i => cuWho(b.r, b.m, i)), res = cuRes(b.r, b.m), key = [who.map(o => o && [o[0], cuFlag(o[0]).ok]), !!res, P.h, CU.B.me, who.some(o => o && o[1] < .3) ? CU.pt : 0].join();
+    b.o.scale.set(P.w, P.h * k, 1); b.o.position.set(P.x, P.z, P.y); b.pole.position.set(P.x, P.z + .6, P.y); b.pole.scale.set(P.w + 8, 2.4, 2.4); if (b.key === key) continue; b.key = key;
+    const g = b.c.getContext('2d'), w = 700, h = Math.round(w * P.h / P.w); if (b.c.height !== h) { b.c.height = h; b.t.dispose(); } g.fillStyle = PAL.paperCream; g.fillRect(0, 0, w, h); who.forEach((o, i) => { if (o) cuClothRow(g, i * h / 2, w, h / 2, o, res, i); }); g.fillStyle = PAL.inkDark; g.fillRect(0, h / 2 - 3, w, 6); b.t.needsUpdate = true;
+  }
+}
+function cuClothRow(g, y, w, h, [ti, t], res, i) {
+  const lost = res && res.w !== ti, fh = h * .74, by = y + h * .76, px = h * .72; g.fillStyle = ti === CU.B.me && !lost ? PAL.ochreGold : PAL.paperCream; g.fillRect(0, y, w, h); g.globalAlpha = lost ? .38 : 1; g.drawImage(cuFlag(ti).c, 22, y + h / 2 - fh / 2, fh * 1.5, fh);
+  g.fillStyle = PAL.inkDark; g.textBaseline = 'alphabetic'; const end = res ? cuScore(g, i ? res.gb : res.ga, res.pens && !lost, w - 28, by, px) : w - 28, l = 22 + fh * 1.5 + h * .16; g.textAlign = 'left'; cuText(g, TEAMS[ti].c, l, by, px * (1 + .3 * (1 - ease(t / .25))), end - l); g.globalAlpha = 1;
+}
+// the lines from one match to the next: white, and the way you've come in yellow. On the grass they lie flat; in the stand they're poles
+let cuN = 0;
+function cuBar(A, C, w, h, c) {
+  const l = hyp(C[0] - A[0], C[1] - A[1], C[2] - A[2]), m = CU.M.lines, up = Math.abs(C[2] - A[2]) > l * .99; if (l < .01 || cuN >= 260) return;
+  DUM.position.set((A[0] + C[0]) / 2, (A[2] + C[2]) / 2, (A[1] + C[1]) / 2); DUM.up.set(0, up ? 0 : 1, up ? 1 : 0); DUM.lookAt(C[0], C[2], C[1]); DUM.up.set(0, 1, 0); DUM.scale.set(w, h, l + w); DUM.updateMatrix(); m.setMatrixAt(cuN, DUM.matrix); m.setColorAt(cuN, _col.set(c)); cuN++;
+}
+// along all of these places, as far as k (0 to 1)
+function cuPath(P, k, w, h, c) {
+  const D = P.slice(1).map((q, i) => hyp(q[0] - P[i][0], q[1] - P[i][1], q[2] - P[i][2])); let l = D.reduce((s, d) => s + d, 0) * clamp(k, 0, 1);
+  for (let i = 0; i < D.length && l > 0; i++) { cuBar(P[i], eMix(P[i], P[i + 1], Math.min(1, l / Math.max(D[i], .01))), w, h, c); l -= D[i]; }
+}
+// from a match to the next one (in the Euros the final leads on to the cup)
+function cuWay(r, m) {
+  const K = cuKind(), R = cuLast(), u = cuUpr(), Z = .6, hx = P => (u ? P.h * 1.05 : P.w) / 2;
+  if (K === 2) { if (r === R) return null; const A = cuCloth(r, m), X = cuCloth(r + 1, m >> 1), mid = lerp(A.z + 2, X.z - X.h, .5), y = A.y + 2; return [[A.x, y, A.z], [A.x, y, mid], [X.x, y, mid], [X.x, X.y + 2, X.z - X.h * cuRoll(r + 1, m >> 1) - 1]]; }
+  const P = cuSpot(r, m); if (r === R) return K ? [[P.x + hx(P), P.y, Z], [PW - (u ? 340 : 150), CY, Z]] : null;
+  const x0 = P.x + P.s * hx(P), Q = cuSpot(r + 1, m >> 1); if (Q.two) { const i = P.s > 0 ? 0 : 1, F = cuFinal(i); return u ? [[x0, P.y, Z], [F.x, P.y, Z], [F.x, F.y + (i ? -1 : 1) * F.w / 2, Z]] : [[x0, P.y, Z], [F.x - P.s * F.w / 2, F.y, Z]]; }
+  const x1 = Q.x - P.s * hx(Q), xm = lerp(x0, x1, .5); return [[x0, P.y, Z], [xm, P.y, Z], [xm, Q.y, Z], [x1, Q.y, Z]];
+}
+function cuRoads() {
+  const B = CU.B, R = cuLast(), cl = cuKind() === 2, w = cl ? 3 : cuUpr() ? 17 : 13, mine = r => B.rd[r].findIndex(p => p.includes(B.me)), lost = B.out ? clamp(cuSeen(B.won, mine(B.won)) / .8, 0, 1) : 0, yours = _col.set(PAL.ochreGold).lerp(new THREE.Color(PAL.paperCream), lost).getStyle(); cuN = 0;
+  for (let r = 0; r <= R; r++) for (let m = 0; m < cuK().size >> (r + 1); m++) { const P = cuWay(r, m); if (P) cuPath(P, CU.drop ? (CU.pt - .3 - r * .3) / .7 : 1, w, cl ? w : .5, PAL.paperCream); }
+  for (let r = 0; r < B.won; r++) { const m = mine(r), P = cuWay(r, m); if (P) cuPath(P.map(p => [p[0], p[1] + (cl ? .8 : 0), p[2] + .4]), (cuSeen(r, m) - .2) / .7, w * 1.7, cl ? w * 1.7 : .5, yours); }
+}
+
+// ----- the camera, for each part -----
+const _fc = new THREE.PerspectiveCamera();
+// far enough back, and moved over, so all of these places are in the free part of the screen. I: what's taken at the top, right, bottom and left. low: it's looking along the ground, not down at it
+function cuFit(P, el, yaw, fov, I, low) {
+  const c = _fc, t = Math.tan(fov * Math.PI / 360), se = Math.sin(el), ce = Math.cos(el), sy = Math.sin(yaw), cy = Math.cos(yaw), fw = Math.max(60, W - I[1] - I[3]), fh = Math.max(60, H - I[0] - I[2]); c.fov = fov; c.aspect = W / H; c.near = 6; c.far = 12000; c.updateProjectionMatrix();
+  let x = 0, y = 0, z = 0, D = 2600; for (const p of P) { x += p[0] / P.length; y += p[1] / P.length; z += low ? (p[2] || 0) / P.length : 0; }
+  for (let n = 0; n < 40; n++) {
+    c.position.set(x + sy * D * ce, z + D * se, y + cy * D * ce); c.lookAt(x, z, y); c.updateMatrixWorld(); let l = 1e9, r = -1e9, a = 1e9, b = -1e9;
+    for (const p of P) { _b.set(p[0], p[2] || 0, p[1]).project(c); const u = (_b.x + 1) / 2 * W, v = (1 - _b.y) / 2 * H; l = Math.min(l, u); r = Math.max(r, u); a = Math.min(a, v); b = Math.max(b, v); }
+    const k = Math.max((r - l) / fw, (b - a) / fh), u = 2 * D * t / H, ex = ((l + r) / 2 - I[3] - fw / 2) * u * .8, ey = ((a + b) / 2 - I[0] - fh / 2) * u * .8; D *= lerp(1, k, .7); x += cy * ex; y -= sy * ex; if (low) z -= ey; else { x += sy * ey / se; y += cy * ey / se; }
+  }
+  return [x + sy * D * ce, y + cy * D * ce, z + D * se, x, y, z, fov];
+}
+// where the three cups stand while you pick: side by side next to the pitch, or (on an upright phone) the one you've picked in front of the other two
+const PICK = { x: CX + 330, y: PH + 34, g: 84 }, cuPickAt = i => { if (!cuUpr()) return [PICK.x + (i - 1) * PICK.g, PICK.y]; const d = (i - CUK.indexOf(CU.cup) + 3) % 3; return [PICK.x + [0, 43, -43][d], PICK.y + [24, -84, -84][d]]; };
+function cuFrame() {
+  const u = cuUpr(), K = cuKind(), e = document.querySelector('.scr:not(.hidden) .bar'), bot = (e ? e.offsetHeight : 58) + 8, { x, y } = PICK;
+  if (CU.part === 'tactics') { const l = TB.x - TB.w / 2 - 6, r = TB.x + TB.w / 2 + 6, a = TB.y - TB.h / 2 - 10, z = TB.y + TB.h / 2 + 118, b = $('tacBox').getBoundingClientRect(), I = b.left + b.right < W * 1.2 ? [12, 10, H - b.top + 26, 10] : [12, W - b.left + 14, bot + 14, 14]; return cuFit([[l, a], [r, a], [l + 16, z - 112], [r - 16, z - 112], [l + 46, z], [r - 46, z], [TB.x, a, 44]], Math.asin(clamp((H - I[0] - I[2]) / (W - I[1] - I[3]) * .93, .7, .92)), 0, 25, I); }     // (over the settings or to the left of them, seen from as high up as it takes to fill the room there is)
+  if (CU.part === 'bracket') {
+    if (K === 2) { const A = cuCloth(0, 0), Q = cuCloth(2, 0), l = A.x - A.w / 2 - 8, r = 2 * CX - l, z = A.z - A.h - 12; return cuFit([[l, -100, z], [r, -100, z], [CX, 90, 0], [CX, Q.y - 16, Q.z + (u ? 130 : 84)]], .07, 0, 32, [10, 8, bot, 8], true); }
+    if (K === 1) return u ? cuFit([[-110, 30], [-110, PH - 30], [PW + 60, CY]], 1.12, -Math.PI / 2, 34, [16, 6, bot + 6, 6]) : cuFit([[-372, 0], [PW + 120, CY, 330], [-372, PH]], 1.1, 0, 34, [22, 10, bot + 6, 10]);
+    return u ? cuFit([[-140, 30], [-140, PH - 30], [PW + 140, 30], [PW + 140, PH - 30]], 1.12, -Math.PI / 2, 34, [16, 6, bot + 6, 6]) : cuFit([[-440, 16], [PW + 440, 16], [-440, PH], [PW + 440, PH]], 1.1, 0, 34, [22, 10, bot + 6, 10]);
+  }
+  return u ? cuFit([[x - 27, y + 41, 0], [x + 27, y + 41, 0], [x - 71, y - 67, 0], [x + 71, y - 67, 0], [x - 71, y - 84, 66], [x + 71, y - 84, 66]], .4, 0, 34, [H * .08, 10, bot + H * .05, 10], true) : cuFit([[x - PICK.g - 27, y + 17, 0], [x + PICK.g + 27, y + 17, 0], [x, y, 80]], .1, .1, 30, [18, 14, bot + 12, 14], true);
+}
+function cuWant() {
+  if (CU.part === 'match' || CU.part === 'team') return null; const E = CU.E; if (E) return E.D.cam(E, E.t);
+  const k = [CU.part, CU.cup, W, H].join(); if (CU.vk !== k || CU.vn-- > 0) { CU.vk = k; CU.vw = cuFrame(); } return CU.vw;
+}
+// (a wider view on a narrow screen, as for the ends of a shoot-out, unless v[7] says that's been done)
+function cuCam() {
+  const T = cuWant(), c = GL.cam; if (!T) { CU.v = null; cuFar(7000); return false; } const v = CU.v = CU.from && CU.bk < 1 ? eMix(CU.from, T, ease(CU.bk)) : T, sc = !!CU.E;
+  c.layers.mask = CU.part === 'pick' || cuKind() === 2 && (CU.part === 'bracket' || CU.part === 'tactics' || CU.part === 'open' && cuUpr()) ? 1 : 3;     // (without the stand on the camera's side where it would be in the way)
+  c.fov = sc && !v[7] ? clamp(2 * Math.atan(Math.tan(v[6] * Math.PI / 360) * Math.max(1, 1.2 / (W / H))) * 180 / Math.PI, 20, 64) : v[6]; c.near = sc ? 6 : Math.max(6, hyp(v[0] - v[3], v[1] - v[4], v[2] - v[5]) * .16); c.far = 14000; c.updateProjectionMatrix();
+  c.position.set(v[0], v[2], v[1]); c.lookAt(v[3], v[5], v[4]); c.updateMatrixWorld(); _a.set(clamp(v[3], 0, PW), 0, v[4]); placeSun(); return true;
+}
+const cuFar = f => { if (GL.cam && GL.cam.far !== f) { GL.cam.far = f; GL.cam.updateProjectionMatrix(); } };     // (a whole bracket's further off than the game ever looks)
+
+// ----- from one part to the next: the cup's own shape closes over the picture and opens on the next one -----
+const CUW = { t: -1, f: null, kind: 0 };
+function cuWipe(f, kind = cuKind()) { CUW.t = 0; CUW.f = f; CUW.kind = kind; const c = $('cuWipe'); c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); c.classList.remove('hidden'); }
+function cuWipeTick(dt) {
+  if (CUW.t < 0) return; const c = $('cuWipe'), g = c.getContext('2d'), K = CUW.kind, T = K === 1 ? .55 : .45; CUW.t += Math.min(dt, .05); let q = CUW.t / T; if (q >= 1 && CUW.f) { const f = CUW.f; CUW.f = null; f(); CUW.t = T; q = 1; } if (q >= 2) { CUW.t = -1; c.classList.add('hidden'); return; }
+  const u = sizeUp(), shape = (col, f) => { g.fillStyle = col; g.beginPath(); f(); g.fill('evenodd'); }; g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H);
+  if (!K) {     // an eleven-sided ring
+    const R = hyp(W, H) * .54 * ease(Math.abs(1 - q)), a = -Math.PI / 2 + q * .5, ring = r => { for (let i = 0; i <= 11; i++) { const b = a + i * TAU / 11; g[i ? 'lineTo' : 'moveTo'](W / 2 + Math.cos(b) * r, H / 2 + Math.sin(b) * r); } };
+    shape(PAL.inkDark, () => { g.rect(0, 0, W, H); ring(R); }); if (R > 1) shape(PAL.ochreGold, () => { ring(R + 26 * u); ring(R); });
+  } else if (K === 1) {     // squares, growing from left to right until they touch
+    const s = Math.max(W, H) / 12, nx = Math.ceil(W / s), ny = Math.ceil(H / s), shut = q <= 1;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const k = ease(((shut ? q : q - 1) * 1.75 - i / nx * .6 - ((i + j) % 2) * .15) / .85), z = (shut ? k : 1 - k) * s + 1; if (z > 1.5) { g.fillStyle = z < s * .72 ? PAL.ochreGold : PAL.inkDark; g.fillRect((i + .5) * s - z / 2, (j + .5) * s - z / 2, z, z); } }
+  } else {     // a zigzag edge, up over the picture and away
+    const n = Math.max(5, Math.round(W / (120 * u))), w = W / n, h = w * .5, b = 24 * u, off = -h - b - 4, zig = (y, back) => { for (let i = 0; i <= n * 2; i++) { const k = back ? n * 2 - i : i; g.lineTo(k * w / 2, y + (k % 2 ? 0 : h)); } }, top = lerp(H + b, off, Math.min(1, q)), bot = q > 1 ? lerp(H + h, off, q - 1) : H + h, e = q > 1 ? bot : top;
+    shape(PAL.inkDark, () => { zig(top); zig(bot, true); }); shape(PAL.ochreGold, () => { zig(e - b); zig(e, true); });
+  }
+}
+
+// ----- the parts -----
+const cuTock = () => { if (AC && !muted) { tone('sine', 300, 150, .06, .35); hiss(.03, .12, 1800, 1); } };
+function cuFoot(h, p, btns, how) {
+  $('cuH').textContent = h; $('cuP').textContent = p || ''; $('cuHow').classList.toggle('hidden', !how); $('sCup').classList.toggle('how', !!how); const box = $('cuB'); box.innerHTML = '';
+  for (const [t, f, c, id] of btns) { const b = document.createElement('button'); b.className = c || 'do'; b.textContent = t; if (id) b.id = id; else b.onclick = f; box.appendChild(b); } show('sCup');
+}
+const cuFocus = () => { const g = $('cuB').querySelector('.go'); if (g && !TCH.on) g.focus({ preventScroll: true }); };
+// everything a part might have left out on the pitch
+function cuClear() {
+  const U = CU.U; CU.E = CT = null; CU.look = null; CU.hold = false; CU.mowers = 0; CU.drop = false; CU.rev = null; if (S.pens && S.pens.end) S.pens = null; U.uGold.value = U.uCards.value = U.uRolls.value = -9; U.uCut.value = 1; U.uHop.value.set(0, 0, 0); CROWD.bpm = 112;
+  PARTS.length = 0; if (S.phase === 'full') S.phase = 'menu'; $('banner').classList.remove('pop'); $('toast').classList.remove('on');
+}
+// two teams out for a scene, with none of what belongs to a match
+function cuTeams(a, b) { startMatch(a, b, { mode: 'cup' }); $('toast').classList.remove('on'); S.phase = 'full'; if (S.ref) placeRef(-2600, -2600, 0); setHud(false); }
+function cuScene(k) { const D = Array.isArray(CUS[k]) ? CUS[k][cuKind()] : CUS[k], E = CU.E = { id: k, D, dur: D.dur, t: 0, win: 0, won: true, at: [CX, CY], cup: null, over: false, fans: null, final: CU.B.r === cuLast() }; S.phase = 'full'; S.paused = false; S.pens = { end: E, kicks: [[], []], res: 'goal', stage: 'done', shooter: S.teams[0].players[10] }; D.init(E); for (let i = 0; i < 2; i++) step(DT); return E; }
+const CUP = {
+  pick() { if (!S.demo || S.phase !== 'play' && S.phase !== 'kickoff') startDemo(); else cuFans(); for (const k of CUK) CU.M.T[k].at = CU.M.T[k].up = null; cuPickUi(); cuFocus(); },
+  team() { demoOn(); openPick('cup'); const i = cuIdx(CU.save.mine[CU.cup]); if (i >= 0) { pick.mine = i; renderPick(); $('pkGrid').querySelector('.on').scrollIntoView({ block: 'nearest' }); } },
+  open() { cuTeams(CU.B.me, cuOpp()); cuFoot(cuK().n, cuSize(CU.cup), [['Skip', cuEnd]]); cuScene('open'); },
+  // (behind it, another match from the same round)
+  bracket(o) {
+    const B = CU.B, l = B.rd[Math.min(B.r, B.rd.length - 1)].filter(p => !p.includes(B.me)), p = l[Math.floor(Math.random() * l.length)], over = B.champ >= 0; if (p) startMatch(p[0], p[1], { demo: true, mode: 'demo' }); else startDemo();
+    CU.drop = !!o.drop; CU.rev = o.rev ?? null; if (!o.drop && o.rev == null) CU.pt = 60;
+    if (over) cuFoot(B.champ === B.me ? 'Champions!' : 'Knocked out', `${TEAMS[B.champ].n} win ${cuK().the}`, [['Back to menu', quitToMenu], ['New cup', () => cuCutTo('pick'), 'go']]);
+    else cuFoot(cuRound(B.r), `${TEAMS[B.me].n} v ${TEAMS[cuOpp()].n}`, [['Back to menu', quitToMenu], ...(!CU.pens && cuHas(B.me) ? [['Tactics', () => { if (!CUW.f) cuGo('tactics', { blend: 1.3 }); }]] : []), ['Play', () => cuCutTo('walk'), 'go']]); cuFocus();
+  },
+  walk() { const B = CU.B, o = cuOpp(); cuTeams(B.me, o); cuFoot(`${TEAMS[B.me].n} v ${TEAMS[o].n}`, cuRound(B.r), [['Skip', cuEnd]]); cuScene('walk'); },
+  match() { const B = CU.B, o = cuOpp(); $('cuRd').textContent = cuRound(B.r); if (CU.pens) beginPens(B.me, o); else beginMatch(B.me, o, 'cup'); },
+  lift() { const B = CU.B; cuTeams(B.me, B.rd[cuLast()][0].find(t => t !== B.me)); const E = cuScene('lift'); cuFoot(`${TEAMS[B.me].n} win ${cuK().the}`, '', [[E.D.act, null, 'go', 'cuAct']]); cuFocus(); },
+  lost() { const B = CU.B; cuTeams(B.me, B.champ); cuScene('lost'); cuFoot(`${TEAMS[B.champ].n} win ${cuK().the}`, '', [['Continue', cuEnd, 'go']]); cuFocus(); }
+};
+function cuGo(part, o = {}) {
+  const v = CU.v, K = cuKind(); cuBuild(!CU.fr); const M = CU.M; if (!M) return; if (part !== 'pick' && part !== 'team' && !CU.fr && !M.own[K]) { M.own[K] = true; cuOwn[K](M); }
+  cuClear(); CU.on = true; CU.part = part; CU.pt = 0; CU.vk = ''; CU.vn = 3; CU.from = o.blend && v ? v : null; CU.bk = 0; CU.bd = o.blend || 1; setHud(false); ambLevel(0); CUP[part](o);
+}
+function cuCutTo(part, o = {}) { if (CUW.f) return; audioOn(); cuWipe(() => cuGo(part, o)); }
+// a scene's over, or skipped
+function cuEnd() { const p = CU.part; if (CUW.f) return; if (p === 'open') cuGo('bracket', { drop: true, blend: 1.3 }); else if (p === 'walk') cuCutTo('match'); else if (p === 'lift' || p === 'lost') cuCutTo('bracket'); }
+// on from the full-time screen: the celebration if that was the final, or else back to the bracket to see who's gone through
+function cuOnward() { const B = CU.B; if (B.at === cuLast()) cuCutTo(B.out ? 'lost' : 'lift'); else cuCutTo('bracket', { rev: B.at }); }
+function cuNew(ti) { if (CUW.f) return; CU.save.mine[CU.cup] = TEAMS[ti].c; CU.save.on[cuKey()] = cuPack(cuDrawUp(ti)); cuStore(); cuFlags(); cuCutTo('open'); }
+function cuCarryOn() { const B = cuUnpack(CU.save.on[cuKey()]); if (!B || CUW.f) return; CU.B = B; cuFlags(); cuCutTo('bracket'); }
+// ----- picking a cup -----
+function cuPick(k) { if (!CUPS[k] || k === CU.cup || CU.part !== 'pick' || CUW.t >= 0) return; CU.cup = k; CU.U.uCut.value = 0; cuStore(); cuTock(); cuPickUi(); }     // (and its pattern sweeps over the pitch)
+function cuPickUi() {
+  const o = CU.save.on[cuKey()], back = ['Back', quitToMenu], fresh = () => cuCutTo('team'), kept = $('cuB').contains(document.activeElement);
+  cuFoot('Pick a cup', '', o ? [back, ['Start again', fresh], ['Carry on', cuCarryOn, 'go']] : [back, ['Pick your team', fresh, 'go']], true); if (kept) cuFocus();
+  $('cuHow').querySelectorAll('button').forEach(b => { const on = !!b.dataset.v === CU.pens; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); cuStands();
+}
+// what's on the three stands: how big it is and if you've ever won it, or who you are and how far you've got. (Only one line, in bigger letters, on a small screen)
+function cuStands() {
+  const v = cuFrame(), small = 54 * H / 2 / Math.tan(v[6] * Math.PI / 360) / hyp(v[0] - v[3], v[1] - v[4], v[2] - v[5]) < 205;
+  for (const b of $('cuSpots').children) {
+    const k = b.dataset.v, K = CUPS[k], on = k === CU.cup, o = CU.save.on[cuKeyOf(k)], n = CU.save.won[cuKeyOf(k)] || 0, won = n > 2 ? `Won ${n} times` : ['Not won yet', 'Won once', 'Won twice'][n], me = o ? cuIdx(o.me) : -1, r = o && ROUND[K.size >> o.res.length], N = K.n.toUpperCase();
+    CU.M.P[k].draw(small ? [N, r || (n ? won : `${K.size} teams`)] : o ? [N, TEAMS[me].n, r] : [N, cuSize(k), won], me, on); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `${K.n}. ${o ? `${TEAMS[me].n}, ${r.toLowerCase()}` : `${cuSize(k)}. ${won}`}`);
+  }
+}
+// the trophies: the one you've picked is a bit bigger and higher up, and turns round. (put: see cuTick)
+function cuPicks(dt, put) {
+  const M = CU.M, q = Math.min(1, dt * 7); CUK.forEach((k, i) => {
+    const T = M.T[k], to = cuPickAt(i), on = k === CU.cup ? 1 : 0, g = M.P[k].g; T.at = T.at ? eMix(T.at, to, q) : to; T.up = T.up == null ? on : lerp(T.up, on, q); T.tn = on ? (T.tn || 0) + dt * .9 : lerp(angDiff(0, T.tn || 0), 0, q);
+    g.visible = true; g.position.set(T.at[0], 0, T.at[1]); put(k, { x: T.at[0], y: T.at[1], z: 30 + 3 * T.up, s: 1.35 + .3 * T.up, a: T.tn + (i ? 0 : .14) }, 9);
+  });
+}
+// (each of them is a button: it lies over the trophy, wherever that is in the picture)
+function cuSpots() {
+  for (const b of $('cuSpots').children) { const [x, y] = CU.M.T[b.dataset.v].at || [0, 0], a = scr(x - 27, y + 17, 0), c = scr(x + 27, y + 17, 72), s = `left:${a[0].toFixed(1)}px;top:${c[1].toFixed(1)}px;width:${(c[0] - a[0]).toFixed(1)}px;height:${(a[1] - c[1]).toFixed(1)}px;z-index:${y > PICK.y ? 1 : 0}`; if (b.at !== s) b.style.cssText = b.at = s; }
+}
+// on the flags: a new cup takes the place of the one you've got going
+const cuNote = () => CU.save.on[cuKey()] ? `This ends your saved ${cuK().n}` : '';
+function cuOff() { if (!CU.on) return; cuClear(); CU.on = CU.fr = false; CU.part = ''; CU.v = CU.from = null; cuFar(7000); }
+// every picture
+function cuTick(dt) {
+  cuWipeTick(dt); cuTacTick(dt); const M = CU.M, on = CU.on; if (!M || !on && !M.on) return; M.on = on; const E = CU.E, p = CU.part, K = cuKind(), U = CU.U, vis = (o, v) => { if (o.visible !== v) o.visible = v; }, br = on && p === 'bracket', tac = on && !!CT;
+  if (!S.paused) { CU.t += dt; CU.pt += dt; if (U.uRolls.value >= 0) U.uRolls.value += dt; } U.uT.value = CU.t; U.uKind.value = CU.fr ? 3 : K; CU.bk = Math.min(1, CU.bk + dt / CU.bd); if (p === 'pick') U.uCut.value = Math.min(1, U.uCut.value + dt / .9);
+  vis(M.mown, on); M.mown.position.y = p === 'open' || br || tac ? .42 : .14;    // (seen from as high up as that, it has to lie well clear of the stripes under it)
+  if (M.mow) {
+    if (!on) M.mow.visible = false; else cuMow(E && E.id === 'open' ? E.k : 1, E && E.id === 'open' ? dt : 0);
+    // the trophy: on its stand, in someone's hands, or in the bracket. Every round you win polishes one more of its bands
+    const won = CU.B ? CU.B.won : 0, put = (k, C, n) => { const T = M.T[k], g = T.g; g.visible = true; g.position.set(C.x, C.z, C.y); g.rotation.order = C.tz ? 'ZYX' : 'XYZ'; g.rotation.set(-(C.tx || 0), -(C.a || 0), -(C.tz || 0)); g.scale.setScalar(C.s); if (T.n !== n) { T.n = n; T.bands.forEach((b, i) => { for (const o of b) o.material = i < n ? T.hot : M.navy; }); } };
+    for (const k of CUK) { vis(M.T[k].g, false); vis(M.P[k].g, false); } if (on && p === 'pick') cuPicks(dt, put);
+    if (on && CU.look) { const F = CU.look, g = M.P[CU.cup].g; g.visible = true; g.position.set(F.x, 0, F.y); put(CU.cup, F, won); }
+    if (E && E.cup) { const low = E.id === 'lift' && !K && E.up == null; if (low) for (const q of S.teams[0].players) cuFlat(q, 9.6); put(CU.cup, low ? Object.assign({}, E.cup, { z: E.cup.z - (E.H.dz || 0) }) : E.cup, 9); }
+    if (br) {
+      const u = cuUpr(), a = CU.pt * .5 % TAU, n = CU.rev == null || CU.pt > 3.2 ? won : Math.min(won, CU.rev), Q = K === 2 && cuCloth(2, 0);
+      put(CU.cup, Q ? { x: CX, y: Q.y, z: Q.z + 2, s: u ? 4.4 : 2.7, a } : Object.assign(K ? { x: PW - (u ? 330 : 30), y: CY + (u ? 0 : 130), s: 14 } : { x: CX - (u ? 185 : 0), y: CY + (u ? 0 : 120), s: u ? 11.5 : 13 }, { z: 90, a }, u ? { tz: .85 } : { tx: .85 }), n);
+      cuRoads();
+    }
+  }
+  if (tac) { cuBoardTick(dt); cuBoardLines(); }
+  if (br || tac) { M.lines.count = cuN; M.lines.instanceMatrix.needsUpdate = true; M.lines.instanceColor.needsUpdate = true; }
+  vis(M.lines, br || tac); GL.ball.visible = !E && !tac;
+  // what belongs to one cup. (The paper cannons are there from the start of the scene, so nothing has to be got ready at the moment the cup goes up)
+  if (M.huge) { const w = on && !K; for (const m of M.huge) vis(m, w && p === 'walk'); vis(M.stage, w && p === 'lift'); vis(M.gun, w && p === 'lift'); }
+  if (M.cards) { const c = U.uCards.value, w = on && K === 1 && c > -5; vis(M.cards, w); FANU.uWall.value.set(w ? c + 1.1 : 0, M.cards.half, CX, 0); }
+  if (M.ban) {
+    // (it's still coming down at the kick-off, and gone soon after: the ball has to be easy to see)
+    const w = on && K === 2, v = CU.v || [0, 0, 0, cam.x, cam.y], r = !w ? 0 : p === 'walk' || p === 'lift' ? 1 : p === 'lost' ? .35 : br ? .16 : p === 'match' ? .3 * clamp(1 - CU.pt / (CU.pens ? 5 : 9), 0, 1) : 0;
+    U.uRain.value = r; U.uC.value.set(v[3], 0, br ? 60 : v[4]); U.uB.value.set(br ? 900 : 1500, 420, br ? 520 : 1100); vis(M.rain, r > 0); vis(M.rolls, w && U.uRolls.value >= 0); vis(M.litter, w && ['walk', 'match', 'lift', 'lost'].includes(p)); M.litter.count = p === 'match' ? M.litter.off : M.litter.instanceMatrix.count; cuCloths(w && br);
+  }
+  // when a scene's over, the next part comes by itself. Once the cup's been lifted (or passed on, or drummed for) there's a new button. It waits a moment, so a press that was meant for the old one doesn't skip the party
+  if (E && !S.paused) {
+    if ((p === 'open' || p === 'walk') && E.t > E.dur) { E.t = E.dur; if (!E.over) { E.over = true; cuEnd(); } }
+    const a = $('cuAct'); if (a && E.D.done(E)) { const b = document.createElement('button'), t = CU.pt + .8, f = document.activeElement === a; b.className = 'go'; b.textContent = 'Continue'; b.onclick = () => { if (CU.pt > t) cuEnd(); }; a.replaceWith(b); CU.hold = false; if (f) cuFocus(); }
+  }
+  $('cuRd').classList.toggle('hidden', !(p === 'match' && S.phase !== 'pens' && S.phase !== 'full' && !fsOn())); $('cuSpots').classList.toggle('hidden', p !== 'pick');
+}
+// what's drawn over the picture. True: this part has none of the match's own drawings (the map, the names)
+function cuDraw() { if (!CU.on || CU.part === 'match') return false; if (CU.part === 'bracket') cuCards(); else if (CU.part === 'pick') cuSpots(); else if (CT) cuNames(); return true; }
+// while the picture's being wiped the menus' buttons do nothing: you can't see yet what you'd be pressing (a second press used to land on the next screen's button and start the cup)
+addEventListener('click', e => { if (CUW.t >= 0 && e.target.closest && e.target.closest('.scr')) { e.stopPropagation(); e.preventDefault(); } }, true);
+// a click, a tap, Space or Enter: on to the next part, or lift the cup (or pass it on, or bang the drum)
+function cuPress() { const E = CU.E; if (!E || CUW.f) return; audioOn(); if (E.id === 'open' || E.id === 'walk') { if (E.t > .5) cuEnd(); } else if (E.id === 'lift') { if (E.D.tap) E.D.tap(E); else if (E.up == null) E.mine = CU.hold = true; } }
+$('sCup').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b || b.id === 'cuAct') { if (!b || !TCH.on) e.preventDefault(); cuPress(); } });
+for (const k of ['pointerup', 'pointercancel', 'blur']) addEventListener(k, () => { CU.hold = false; });
+addEventListener('keydown', e => {
+  if (!CU.on || $('sCup').classList.contains('hidden')) return; const d = { ArrowLeft: 2, ArrowRight: 1 }[e.code]; if (d && CU.part === 'pick') { e.preventDefault(); cuPick(CUK[(CUK.indexOf(CU.cup) + d) % 3]); return; }
+  if (!SKIP_KEYS.includes(e.code)) return; if (e.repeat) { e.preventDefault(); return; }     // (a key that's held down only counts once)
+  const b = e.target.closest && e.target.closest('button'); if (b && b.id !== 'cuAct') return; e.preventDefault(); cuPress();
+});
+addEventListener('keyup', e => { if (SKIP_KEYS.includes(e.code)) CU.hold = false; });
+$('cuHow').onclick = e => { const b = e.target.closest('button'); if (!b) return; CU.pens = !!b.dataset.v; cuStore(); cuPickUi(); };
+$('cuSpots').innerHTML = CUK.map(k => `<button class="cuSp" data-v="${k}"></button>`).join('');
+$('cuSpots').onclick = e => { const b = e.target.closest('button'); if (!b) return; audioOn(); if (b.dataset.v !== CU.cup) cuPick(b.dataset.v); else $('cuB').querySelector('.go').click(); };     // (press the one you've picked again: on you go)
+addEventListener('resize', () => { CU.vk = ''; CU.vn = 3; if (CU.on && CU.part === 'pick') cuStands(); });
+
+// ---------- tactics ----------
+// Your team's shape, who plays where, and how they go about it, in any full match: the button at the top, its key or the pause menu (and in a cup from the bracket as well).
+// In a cup they last as long as it does, and they're saved with it (CU.B.tac). In a friendly they last as long as the game's open (FRT, one for each team)
+// f: the shape   l: how high the back line stands   p: what they do without the ball   a: and with it (0 1 2, and 1 is how they play anyway)
+// on: the numbers of the eleven, in the order of the shape's places, the keeper first. null: nothing's been changed, and your team's just as it is in any other match
+const cuShape = (...L) => [['GK', 'GK', .02, .5], ...L].map(([r, p, x, y]) => ({ r, p, x, y }));     // (from the back to the front: the line he's in and what he is, as in FORMS, how far up the pitch and how far across)
+const SHAPES = {
+  '4-4-2': cuShape(['D', 'FB', .2, .12], ['D', 'CB', .17, .37], ['D', 'CB', .17, .63], ['D', 'FB', .2, .88], ['M', 'WM', .43, .12], ['M', 'CM', .38, .38], ['M', 'CM', .38, .62], ['M', 'WM', .43, .88], ['F', 'ST', .61, .39], ['F', 'ST', .61, .61]),
+  '4-3-3': cuShape(['D', 'FB', .2, .12], ['D', 'CB', .17, .37], ['D', 'CB', .17, .63], ['D', 'FB', .2, .88], ['M', 'CM', .41, .27], ['M', 'CM', .33, .5], ['M', 'CM', .41, .73], ['F', 'WM', .57, .14], ['F', 'ST', .62, .5], ['F', 'WM', .57, .86]),
+  '4-2-3-1': cuShape(['D', 'FB', .2, .12], ['D', 'CB', .17, .37], ['D', 'CB', .17, .63], ['D', 'FB', .2, .88], ['M', 'CM', .34, .37], ['M', 'CM', .34, .63], ['M', 'WM', .5, .13], ['M', 'CM', .49, .5], ['M', 'WM', .5, .87], ['F', 'ST', .64, .5]),
+  '3-5-2': cuShape(['D', 'CB', .18, .24], ['D', 'CB', .16, .5], ['D', 'CB', .18, .76], ['D', 'FB', .37, .08], ['D', 'FB', .37, .92], ['M', 'CM', .4, .29], ['M', 'CM', .33, .5], ['M', 'CM', .4, .71], ['F', 'ST', .6, .39], ['F', 'ST', .6, .61]),
+  '5-3-2': cuShape(['D', 'FB', .23, .08], ['D', 'CB', .17, .28], ['D', 'CB', .15, .5], ['D', 'CB', .17, .72], ['D', 'FB', .23, .92], ['M', 'CM', .4, .25], ['M', 'CM', .36, .5], ['M', 'CM', .4, .75], ['F', 'ST', .59, .39], ['F', 'ST', .59, .61])
+};
+const TACS = {     // [what it's called, then its three choices and what each of them does]
+  l: ['Back line', ['Deep', 'Your defenders stay close to your goal. Hard to get behind, but the other team has more of the ball.'], ['Normal', ''], ['High', 'Your defenders push up. It squeezes the pitch, but leaves room behind them for a long ball.']],
+  p: ['Without the ball', ['Hold shape', 'Without the ball your team drops back and keeps its shape.'], ['Normal', ''], ['Press', 'Without the ball everyone closes in at once. It wins the ball back sooner and tires them quicker.']],
+  a: ['With the ball', ['Stay back', 'With the ball your full backs stay at home, so you\'re safer if you lose it.'], ['Normal', ''], ['Get forward', 'With the ball your full backs and midfielders join in. More to pass to, fewer at the back.']]
+};
+const CU_POS = { GK: 'goalkeeper', RB: 'right back', LB: 'left back', RWB: 'right wing back', LWB: 'left wing back', CB: 'centre back', DM: 'defensive midfielder', CM: 'central midfielder', AM: 'attacking midfielder', RM: 'right midfielder', LM: 'left midfielder', RW: 'right winger', LW: 'left winger', SS: 'second striker', ST: 'striker' };
+const CU_AT = { CB: 'at centre back', FB: 'at full back', CM: 'in midfield', WM: 'out wide', ST: 'up front' };
+// everyone in a squad (the eleven who start, then the substitutes), and how the team lines up by itself: its own shape, which is on the board as well if it isn't one of the five
+const cuMen = ti => squadOf(TEAMS[ti]) ? TURF_SQUADS.T[TEAMS[ti].c].p : [], cuManOf = (ti, n) => cuMen(ti).find(e => e.num === n);
+function cuUsual(ti) { const F = formOf(squadOf(TEAMS[ti])); return { f: TURF_SQUADS.T[TEAMS[ti].c].shape || 'Own shape', l: 1, p: 1, a: 1, on: F.map(f => f.n), F }; }
+const cuPlaces = (ti, f) => { const O = cuUsual(ti); return f === O.f ? O.F : Object.hasOwn(SHAPES, f) ? SHAPES[f] : null; };
+// what your team has in this match (null: nothing's been changed), and if this is a match you can change it in (S.pens.match: a penalty in it, not a shoot-out)
+const FRT = new Map(), cuHas = ti => cuMen(ti).length > 10, cuTacKey = t => [t.f, t.l, t.p, t.a, t.on].join();
+const cuTacOf = ti => (S.mode === 'friendly' ? FRT.get(ti) : S.mode === 'cup' && CU.on && !CU.pens && CU.B && CU.B.me === ti ? CU.B.tac : null) || null;
+const cuTacs = () => !S.demo && S.human === 0 && !!GL.r && (S.mode === 'friendly' || S.mode === 'cup' && cuPlaying()) && (['kickoff', 'play', 'restart', 'goal', 'half'].includes(S.phase) || !!(S.pens && S.pens.match)) && cuHas(S.teams[0].ti);
+// one that's been saved, if it adds up: a shape there is, and eleven different men from the squad with a keeper in goal. (Or else null, and they play as they always do)
+function cuTacFrom(ti, o) {
+  if (!o || typeof o !== 'object' || CU.pens || !cuMen(ti).length || !cuPlaces(ti, o.f) || ![o.l, o.p, o.a].every(v => [0, 1, 2].includes(v)) || !Array.isArray(o.on) || o.on.length !== 11 || new Set(o.on).size !== 11) return null;
+  return o.on.every((n, i) => { const e = cuManOf(ti, n); return e && (e.pos === 'GK') === !i; }) ? { f: o.f, l: o.l, p: o.p, a: o.a, on: o.on.slice() } : null;
+}
+
+// ----- into the team (makeTeam asks for these) -----
+const cuEleven = (ti, t) => cuPlaces(ti, t.f).map((f, i) => ({ r: f.r, p: f.p, n: t.on[i], x: f.x, y: f.y, e: cuManOf(ti, t.on[i]) }));
+// how everyone looks, by number, for the ones whose looks aren't known: always the same, wherever he plays
+function cuLooks(ti) {
+  const L = {}; for (const e of cuMen(ti)) { const r = seeded(ti * 977 + e.num * 131 + 7); r(); L[e.num] = { skin: SKINS[Math.floor(r() * SKINS.length)], hair: HAIRS[Math.floor(r() * HAIRS.length)], hs: Math.floor(r() * 3) }; }
+  for (const p of makeTeam(ti, 0, 1, false, 'team', false).players) L[p.num] = { skin: p.skin, hair: p.hair, hs: p.hs }; return L;
+}
+// all: the eleven, with anyone who's been sent off still in his place   was: everyone who's been on. Once he's gone off he can't come back
+// inFor: whoever's come on, with the one he's in for and the place that one had
+function cuPlan(T, t) { T.all = T.players.map(p => p.num); T.was = new Set(T.all); T.inFor = new Map(); if (!t) return; const L = cuLooks(T.ti); for (const p of T.players) Object.assign(p, L[p.num]); cuOrders(T, t); }
+// the three settings. T.tac: -1, 0 or 1 for each. What they change is here (how they press and how many make runs), in cuBlock and cuForward (where they stand), and wherever the game looks at T.tac
+function cuOrders(T, t) {
+  const l = t.l - 1, p = t.p - 1, a = t.a - 1; T.tac = l || p || a ? { l, p, a } : null; if (!T.tac) { T.sk = SKILL.team; return; } const K = T.sk = Object.assign({}, SKILL.team);
+  if (p > 0) Object.assign(K, { pressLine: 1, sprintFrom: 110, contain: 24, react: K.react * .6, stepIn: K.stepIn * 1.6, still: .8 }); else if (p < 0) Object.assign(K, { pressLine: .4, sprintFrom: 300, contain: 42, stepIn: K.stepIn * .7 });
+  if (a > 0) Object.assign(K, { runs: 3, help: 3 }); else if (a < 0) K.runs = 1;
+}
+// pressing: whoever's near the ball goes to somebody it could be passed to, and stands in the way of that. (Never the centre backs, and not the ones who are after the ball already. T.mk: who each of them had a moment ago, so they don't keep changing)
+// own: the man on the ball, or null while a pass is on its way to one of them, at: where it all happens
+function cuMarks(T, own, at, ctl) {
+  const b = S.ball, G = T.guards || (T.guards = []), was = T.mk, now = T.mk = new Map(), far = q => hyp(q.x - at.x, q.y - at.y);
+  const free = T.players.filter(p => !p.gk && p.pos !== 'CB' && p !== ctl && p !== T.presser && p !== T.cover && p.state === 'run' && !G.some(g => g.p === p));
+  for (const q of S.teams[1 - T.idx].players.filter(q => q !== own && !q.gk && far(q) < 620).sort((p, q) => far(p) - far(q))) {
+    const dx = b.x - q.x, dy = b.y - q.y, d = hyp(dx, dy) || 1, k = q === at ? 26 : clamp(d * .28, 30, 85), x = q.x + q.vx * .3 + dx / d * k, y = q.y + q.vy * .3 + dy / d * k; let m = null, md = 380;
+    for (const p of free) { const e = hyp(p.x - x, p.y - y) - (was && was.get(p) === q ? 120 : 0); if (e < md) { md = e; m = p; } }
+    if (m) { free.splice(free.indexOf(m), 1); G.push({ p: m, x, y }); now.set(m, q); }
+  }
+}
+// the back line, up or down by about five metres: never past the ball, and never right back onto the goal line. b: how far from their own goal it would be, ba: the ball
+const cuLine = (T, b, ba) => { const v = PW * (.05 * T.tac.l + (T.hasBall || T.att ? 0 : T.tac.p > 0 ? .015 : T.tac.p * .04)); return v > 0 ? Math.max(b, Math.min(b + v, ba - 150)) : b + v * clamp((b - PW * .055) / (PW * .1), 0, 1); };
+// the block they stand in: [the back line, how long, how wide, how far over to the ball's side]. Pressing, it's smaller and closer to the ball; holding their shape, it's smaller and further back
+function cuBlock(T, def, ba, [b, len, w, over]) {
+  const { l, p } = T.tac, q = def ? Math.abs(p) : 0; return [cuLine(T, b, ba), len - PW * (.03 * l + .025 * q), w - PH * .04 * q, over + (def && p > 0 ? .06 : 0)];
+}
+// with the ball: how much further forward someone goes than his place in the block. side: it's on his side
+const cuForward = (a, p, side, ba) => PW * (p.pos === 'FB' ? a < 0 ? -.03 : ba < PW * .35 ? 0 : side ? .15 : .08 : p.pos === 'CM' || p.pos === 'WM' ? a < 0 ? -.03 : .04 : 0);
+
+// ----- the board -----
+// It's a pitch marked out on the grass in the middle, with your players standing on it where they'll play, and the substitutes below. CT is what's on it (null: it isn't there):
+// keep: the match that's waiting (null from the bracket), team: your team in it, menu: you came from the pause menu, early: the match hasn't begun, so it's still the line-up you're changing   F: the shape's places, on: who's in them, sub: who isn't on   all: the eleven as it's saved (with somebody sent off there are fewer than that on the pitch)
+// by: the last line-up you made yourself, which the other shapes are worked out from   sel: the one you've picked to swap
+let CT = null;
+const TB = { x: CX, y: CY - 30, w: 640, h: 560 }, tbAt = (x, y) => ({ x: TB.x + (y - .5) * TB.w * .94, y: TB.y + TB.h / 2 - x / .7 * TB.h });
+// where a man stands on it: his place in the shape, moved by the settings
+function cuStandAt(f) {
+  const l = CT.l - 1, p = CT.p - 1, a = CT.a - 1; let x = f.x; if (f.r !== 'GK') x += (f.r === 'D' ? l * .06 + p * .02 : f.r === 'M' ? l * .025 + p * .045 : p * .05) + (f.p === 'FB' ? a * .1 : f.r === 'M' ? a * (f.p === 'WM' ? .06 : .035) : a * .02);
+  return tbAt(clamp(x, .02, .69), .5 + (f.y - .5) * (1 - Math.max(0, p) * .13));
+}
+// how hard it is to play somewhere else (his own position, then the place): a full back can fill in at centre back, a winger can't
+const CU_ALT = { CB: { CB: 0, FB: .5, CM: .7, WM: 1.6, ST: 1.9 }, FB: { CB: .5, FB: 0, CM: .8, WM: .5, ST: 1.5 }, CM: { CB: .8, FB: .8, CM: 0, WM: .5, ST: .8 }, WM: { CB: 1.9, FB: .7, CM: .6, WM: 0, ST: .5 }, ST: { CB: 2, FB: 1.8, CM: .9, WM: .5, ST: 0 } };
+const cuPosOf = (n, ti = CT.ti) => (PLACE[cuManOf(ti, n).pos] || PLACE.CM)[1];
+// who goes where in another shape: of all the ways there are, the one that asks the least of them. L: [his number, the place he's had], the keeper first
+function cuFitIn(L, F, ti = CT.ti) {
+  const n = L.length - 1, cost = L.slice(1).map(([m, b]) => { const own = CU_ALT[cuPosOf(m, ti)]; return F.slice(1).map(f => CU_ALT[b.p][f.p] + own[f.p] * .3 + Math.abs(b.x - f.x) * .5 + Math.abs(b.y - f.y)); });
+  const best = new Float64Array(1 << n).fill(Infinity), by = new Int8Array(1 << n), on = [L[0][0]]; best[0] = 0;     // (k: the places that are taken, one bit each. The first of them are filled by the first men in the list)
+  for (let k = 0; k < 1 << n; k++) { let i = 0; for (let q = k; q; q &= q - 1) i++; if (i < n) for (let j = 0; j < n; j++) if (!(k >> j & 1)) { const c = best[k] + cost[i][j], m = k | 1 << j; if (c < best[m]) { best[m] = c; by[m] = j; } } }
+  for (let k = (1 << n) - 1, i = n; i > 0; i--) { on[by[k] + 1] = L[i][0]; k &= ~(1 << by[k]); }
+  // three in the middle: behind the other two goes the one who tackles best, or in front of them the one who does least
+  const mid = F.map((f, i) => i).filter(i => F[i].p === 'CM').sort((a, b) => F[a].y - F[b].y); if (mid.length === 3) {
+    const tac = m => { const e = cuManOf(ti, m); return (e.pos === 'DM' ? 100 : e.pos === 'AM' ? -100 : 0) + (+e.st[12] || 0); }, was = m => L.find(o => o[0] === m)[1].y, [a, c, b] = mid, M = mid.map(i => on[i]).sort((p, q) => tac(q) - tac(p)), it = F[c].x < F[a].x ? M[0] : M[2], [l, r] = M.filter(m => m !== it).sort((p, q) => was(p) - was(q)); on[a] = l; on[c] = it; on[b] = r;
+  }
+  return on;
+}
+// the match waits just as it is while the board's up, and all of it goes back afterwards
+const cuAside = () => ({ S: Object.assign({}, S), cam: Object.assign({}, cam), parts: PARTS.slice(), pt: CU.pt });
+function cuBackTo(o) { for (const [a, b] of [[S, o.S], [cam, o.cam]]) { for (const k in a) if (!(k in b)) delete a[k]; Object.assign(a, b); } PARTS.length = 0; PARTS.push(...o.parts); CU.pt = o.pt; }
+function cuBoard(keep, menu) {
+  const R = keep ? keep.S.teams[0] : null, ti = R ? R.ti : CU.B.me, t = (R ? cuTacOf(ti) : CU.B.tac) || cuUsual(ti), all = (R ? R.all : t.on).slice(), T = makeTeam(ti, 0, 1, false, 'team', false), L = cuLooks(ti), rng = seeded(ti * 977 + 97);
+  const subs = cuMen(ti).filter(e => !T.players.some(p => p.num === e.num)).map((e, i) => { const q = PLACE[e.pos] || PLACE.CM, p = makePlayer(T, 11 + i, { r: q[0], p: q[1], n: e.num, x: q[2], y: q[3] ?? .5, e }, rng, 1); p.gk = e.pos === 'GK'; p.st = statsFor(T.d, p); return Object.assign(p, L[e.num]); }); nameTeam({ players: subs });
+  const on = R ? R.players.map(p => p.num) : t.on.slice(), F = R ? R.players.map(p => ({ r: p.role, p: p.pos, x: p.base.x, y: p.base.y })) : cuPlaces(ti, t.f), sub = cuMen(ti).map(e => e.num).filter(n => !on.includes(n) && !(R && R.was.has(n)));
+  CT = { keep, menu, early: !!R && keep.S.clock === 0, team: R, ti, f: t.f, l: t.l, p: t.p, a: t.a, F, on, sub, all, few: on.length < 11, by: { f: t.f, F, on: on.slice() }, sel: 0, say: '', ln: null, t: 0, acc: 0 }; CT.at = { on: on.slice(), sub: sub.slice(), all: all.slice(), key: cuTacKey(cuNow()) };
+  T.players = T.players.concat(subs).filter(p => on.includes(p.num) || sub.includes(p.num)); if (R) { T.kit = R.kit; for (const p of T.players) { const q = R.players.find(q => q.num === p.num); p.yel = q ? q.yel : 0; } }
+  Object.assign(S, { teams: [T, S.teams[1]], players: T.players, ball: newBall(), phase: 'board', demo: true, human: -1, paused: true, ref: null, gone: [], restart: null, celebrate: null, pens: null, pk: null, rp: null, fs: null, ko: null, rise: null });
+  cuTargets(); for (const p of S.players) ePut(p, p.to[0], p.to[1], p.to[2]);
+  const O = cuUsual(ti).f, six = !Object.hasOwn(SHAPES, O); $('sTac').classList.toggle('six', six); $('tacForm').innerHTML = [...(six ? [O] : []), ...Object.keys(SHAPES)].map(f => `<button data-v="${esc(f)}">${esc(f.replace(/^\S+ (.)/, (_, c) => c.toUpperCase()))}</button>`).join('');
+  $('tacMen').innerHTML = cuMen(ti).filter(e => on.includes(e.num) || sub.includes(e.num)).map(e => `<button data-n="${e.num}"></button>`).join(''); cuTacUi();
+}
+const cuPlayer = n => S.players.find(p => p.num === n);
+// where everyone's going to stand
+function cuTargets() {
+  // (two who'd stand one behind the other are moved apart a bit, so the name of the first isn't over the head of the second)
+  const Q = CT.F.map(cuStandAt), top = tbAt(.69, 0).y, end = tbAt(-.012, 0).y; for (let k = 0; k < 12; k++) for (const a of Q) for (const b of Q) { const d = b.y - a.y; if (a !== b && Math.abs(a.x - b.x) < 75 && d >= 0 && d < 114) { a.y = Math.max(top, a.y - (114 - d) / 2); b.y = Math.min(end, b.y + (114 - d) / 2); } }
+  CT.on.forEach((n, i) => { cuPlayer(n).to = [Q[i].x, Q[i].y, -Math.PI / 2]; }); CT.sub.forEach((n, j) => { cuPlayer(n).to = [TB.x + (j - (CT.sub.length - 1) / 2) * 104, TB.y + TB.h / 2 + 92, Math.PI / 2]; });
+  for (const p of S.players) p.run = clamp(hyp(p.to[0] - p.x, p.to[1] - p.y) / 1.4, 190, 440);     // (however far it is, it doesn't take long)
+  const B = CT.F.filter(f => f.p === 'CB').map(f => cuStandAt(f).y); CT.lnTo = B.length ? B.reduce((s, y) => s + y, 0) / B.length + 11 : null;
+}
+function cuBoardTick(dt) {
+  CT.acc = Math.min(.1, CT.acc + dt); for (; CT.acc >= DT; CT.acc -= DT) {
+    S.now += DT; CT.t += DT; if (CT.lnTo != null) CT.ln = CT.ln == null ? CT.lnTo : lerp(CT.ln, CT.lnTo, Math.min(1, 6 * DT));
+    for (const p of S.players) { timers(p, DT); p.sprinting = false; if (p.fin) p.fin.t += DT; const dx = p.to[0] - p.x, dy = p.to[1] - p.y, d = eGo(p, p.to[0], p.to[1], Math.min(p.run, Math.sqrt(1200 * hyp(dx, dy))), 3), me = p.num === CT.sel; if (d < 5) p.faceTo = p.to[2]; if (d < 3) { p.x += dx * 6 * DT; p.y += dy * 6 * DT; } finSet(p, me && d < 5 ? 'hips' : null, true); if (me) p.eye = { x: p.x, y: p.y + 200 }; else eEye(p); }
+    eMove(DT); bodies(DT); visTick(DT); feetTick(DT);
+  }
+}
+// its lines, and the yellow one that shows how high the back line stands
+function cuBoardLines() {
+  const Z = .7, L = (a, b, c = PAL.paperCream, w = 4.5) => cuBar([a.x, a.y, Z], [b.x, b.y, Z], w, .5, c), box = (x0, y0, x1, y1) => { const P = [tbAt(x0, y0), tbAt(x0, y1), tbAt(x1, y1), tbAt(x1, y0)]; P.forEach((p, i) => L(p, P[(i + 1) % 4])); }, o = tbAt(.5, .5), rim = i => ({ x: o.x + Math.cos(i * TAU / 22) * 74, y: o.y + Math.sin(i * TAU / 22) * 74 });
+  cuN = 0; box(0, 0, .7, 1); box(0, .2, .13, .8); box(0, .37, .045, .63); L(tbAt(.5, 0), tbAt(.5, 1)); for (let i = 0; i < 22; i++) L(rim(i), rim(i + 1)); if (CT.ln != null) L({ x: tbAt(0, .03).x, y: CT.ln }, { x: tbAt(0, .97).x, y: CT.ln }, PAL.ochreGold, 7);
+}
+// everyone's name under him (smaller if the man next to him is close), where a substitute plays, and a yellow card if he's got one. And a button over him, for the keyboard.
+// (On the way there from the bracket the names come up once it's close enough to read them)
+function cuNames() {
+  const s = clamp(H / 46, 11, 26) * (cuUpr() ? .82 : 1), L = S.players.map(p => { const [x, y] = scr(p.x, p.y, 0); return { p, x, y, n: p.name || `No. ${p.num}`, sub: CT.sub.includes(p.num) }; }), g = ctx; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'miter'; g.miterLimit = 2; g.globalAlpha = CU.from ? clamp((CU.bk - .5) / .2, 0, 1) : 1;
+  const put = (t, x, y, px) => { g.lineWidth = px * .28; g.strokeText(t, x, y); g.fillText(t, x, y); };
+  for (const o of L) {
+    const on = o.p.num === CT.sel, room = Math.min(...L.filter(q => q !== o && Math.abs(q.y - o.y) < s * 1.25).map(q => Math.abs(q.x - o.x) - s * .3), 1e4), px = Math.max(s * .55, s * Math.min(1, room / cuWid(g, o.n, s))), w = cuWid(g, o.n, px), y = o.y + s * 1.46; g.strokeStyle = PAL.inkDark; g.fillStyle = PAL.paperCream;
+    if (on) { cutBox(o.x - w / 2 - s * .5, y - s * .96, w + s, s * 1.3, s * .22); g.fillStyle = PAL.ochreGold; g.fill(); g.fillStyle = PAL.inkDark; g.fillText(o.n, o.x, y); } else put(o.n, o.x, y, px);
+    if (o.p.yel) { const h = s * .86; g.fillStyle = PAL.ochreGold; g.lineWidth = s * .14; g.beginPath(); g.rect(o.x + w / 2 + s * (on ? .72 : .34), y - h * .92, h * .68, h); g.stroke(); g.fill(); }
+    if (o.sub) { cuFont(g, s * .8); g.fillStyle = PAL.ochreGold; put(o.p.base.e.pos, o.x, y + s * 1.02, s * .8); }
+  }
+  g.globalAlpha = 1;
+  for (const b of $('tacMen').children) { const p = cuPlayer(+b.dataset.n), k = cuPpu(p.x, p.y), [x, y] = scr(p.x, p.y, 0), c = `left:${(x - 24 * k).toFixed(1)}px;top:${(y - 44 * k).toFixed(1)}px;width:${(48 * k).toFixed(1)}px;height:${(44 * k + s * 1.8).toFixed(1)}px`; if (b.at !== c) b.style.cssText = b.at = c; }
+}
+// ----- what you can do on it -----
+const cuNow = () => ({ f: CT.f, l: CT.l, p: CT.p, a: CT.a, on: CT.all });
+// how they'd be without any of it. Once the match has begun, whoever was on when you opened the board stays on
+function cuPlain() {
+  const O = cuUsual(CT.ti), A = CT.at; if (CT.few) return { f: CT.f, F: CT.F, on: A.on, all: A.all }; if (!CT.keep || CT.early || O.on.every(n => A.on.includes(n))) return { f: O.f, F: O.F, on: O.on, all: O.on };
+  const on = cuFitIn(A.on.map(n => { const e = cuManOf(CT.ti, n), q = PLACE[e.pos] || PLACE.CM; return [n, { p: q[1], x: q[2], y: q[3] ?? (e.foot === 'L' ? .4 : .6) }]; }).sort((a, b) => (b[1].p === 'GK') - (a[1].p === 'GK')), O.F); return { f: O.f, F: O.F, on, all: on };
+}
+function cuReset() { const P = cuPlain(), all = CT.on.concat(CT.sub); Object.assign(CT, { l: 1, p: 1, a: 1, f: P.f, F: P.F, on: P.on.slice(), all: P.all.slice(), sel: 0 }); CT.sub = cuMen(CT.ti).map(e => e.num).filter(n => all.includes(n) && !CT.on.includes(n)); CT.by = { f: P.f, F: P.F, on: P.on.slice() }; cuTargets(); cuTacUi(''); }
+function cuShapeTo(f) {
+  const F = cuPlaces(CT.ti, f), Y = CT.by; if (!F || CT.few || f === CT.f) return; CT.f = f; CT.F = F; CT.on = f === Y.f ? Y.on.slice() : cuFitIn(Y.on.map((n, i) => [n, Y.F[i]]), F); CT.all = CT.on.slice(); CT.sel = 0; cuTargets(); cuTacUi('');
+}
+function cuSet(k, v) { CT[k] = v; cuTargets(); cuTacUi(TACS[k][v + 1][1]); }
+// two of them change places
+function cuSwap(a, b) {
+  const name = n => cuPlayer(n).name, key = n => cuManOf(CT.ti, n).pos; CT.sel = 0; if ((key(a) === 'GK') !== (key(b) === 'GK')) { cuTacUi('A keeper can only swap with a keeper.'); return; }
+  const was = CT.on, put = l => l.map(n => n === a ? b : n === b ? a : n); CT.on = put(CT.on); CT.sub = put(CT.sub); CT.all = put(CT.all); CT.by = { f: CT.f, F: CT.F, on: CT.on.slice() }; cuTargets();
+  const hard = [a, b].map(n => [n, CT.F[CT.on.indexOf(n)]]).find(([n, f]) => f && f.r !== 'GK' && CU_ALT[cuPosOf(n)][f.p] >= 1), up = [a, b].find(n => !was.includes(n)), down = up === a ? b : a, L = [];
+  if (up != null && CT.keep && !CT.early && !CT.at.on.includes(up) && CT.at.on.includes(down)) L.push(`${name(up)} comes on for ${name(down)}, who can't come back in this match.`);
+  if (hard) { const w = CU_POS[key(hard[0])] || 'midfielder'; L.push(`${name(hard[0])} is ${/^[aeiou]/.test(w) ? 'an' : 'a'} ${w} and will find it hard ${CU_AT[hard[1].p]}.`); } cuTacUi(L.join(' '));
+}
+// somebody's been pressed (0: nobody)
+function cuTouch(n) {
+  if (!CT || CU.part !== 'tactics' || CUW.t >= 0) return; const s = CT.sel; if (!n && !s) return; audioOn(); if (n) cuTock(); if (!n || n === s) { CT.sel = 0; cuTacUi(''); return; }
+  if (s && !(CT.sub.includes(s) && CT.sub.includes(n))) { cuSwap(s, n); return; } CT.sel = n; cuTacUi(`${cuPlayer(n).name}, ${CU_POS[cuManOf(CT.ti, n).pos] || 'midfielder'}. Now ${TCH.on ? 'tap' : 'click'} the player to swap with.`);
+}
+function cuTacUi(say) {
+  if (say != null) CT.say = say; $('tacSay').textContent = CT.say || (CT.few ? `You're down to ${CT.on.length} players, so the shape is picked for you. You can still swap players.` : `${TCH.on ? 'Tap' : 'Click'} a player, then another player or a substitute, to swap them.`);
+  const mark = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }; for (const b of $('tacForm').children) { mark(b, !CT.few && b.dataset.v === CT.f); b.disabled = CT.few; } for (const g of $('tacBox').querySelectorAll('[data-k]')) [...g.children].forEach((b, i) => mark(b, CT[g.dataset.k] === i));
+  const P = cuPlain(); $('tacReset').classList.toggle('hidden', CT.l === 1 && CT.p === 1 && CT.a === 1 && CT.f === P.f && CT.on.join() === P.on.join());
+  for (const b of $('tacMen').children) { const n = +b.dataset.n; b.setAttribute('aria-label', `${cuPlayer(n).name}, ${CU_POS[cuManOf(CT.ti, n).pos] || 'midfielder'}${CT.sub.includes(n) ? ', substitute' : ''}`); b.setAttribute('aria-pressed', n === CT.sel); }
+}
+// ----- in and out -----
+// when it can be opened in a match: not while something's being shown or settled (a goal, a replay, a foul, a penalty), or while a shot's on its way
+const cuTacTime = () => ['kickoff', 'play', 'restart', 'half'].includes(S.phase) && !S.pens && !S.pk && !S.rp && !S.fs && !sceneOn() && S.short < 0 && !(S.restart && S.restart.kind === 'free' && S.restart.stage !== 'ready') && !shotInFlight();
+// ask: you've pressed for it and it can't be opened yet (the match that was in)   hold: you're back in the match, which stands still till this runs out
+const TQ = { ask: null, hold: 0 }, cuPauseOn = () => !$('sPause').classList.contains('hidden'), cuStill = () => { const h = TQ.hold > 0; TQ.hold = 0; return h; };
+// the button at the top, its key, or the one in the pause menu: straight away if it can, or else as soon as whatever's going on is over. (Pressed again before that: never mind)
+function cuTacAsk() {
+  if (CUW.f || !cuTacs()) return; const menu = cuPauseOn(); audioOn(); if (cuTacTime()) { cuTacOpen(menu); return; }
+  if (menu) togglePause(); TQ.ask = TQ.ask && !menu ? null : S.teams; if (TQ.ask) toast('Tactics open after this', 2200); else $('toast').classList.remove('on');
+}
+function cuTacOpen(menu) {
+  const T = S.teams, cup = CU.on; TQ.ask = null; TQ.hold = 0; S.paused = true;
+  cuWipe(() => { if (S.teams !== T) return; const keep = cuAside(); CU.fr = !cup; cuGo('tactics', { keep, menu }); }, cup ? cuKind() : 0);
+}
+// kept for the next match: with the cup, or for this team's next friendly
+function cuTacKeep(ti, t) {
+  const k = cuTacKey(t) === cuTacKey(cuUsual(ti)) ? null : { f: t.f, l: t.l, p: t.p, a: t.a, on: t.on.slice() };
+  if (CU.on && !CU.fr) { CU.B.tac = k; CU.save.on[cuKey()] = cuPack(CU.B); cuStore(); } else FRT.set(ti, k);
+}
+// done: back to where you came from. If that was the match itself it stands still for a moment, so you can see where everyone is
+function cuTacDone() {
+  if (!CT || CUW.f || CU.part !== 'tactics') return; const C = CT, t = cuNow(), new1 = cuTacKey(t) !== C.at.key || C.on.join() !== C.at.on.join(); audioOn();
+  if (!C.keep) { cuTacKeep(C.ti, t); cuGo('bracket', { blend: 1.3 }); return; }
+  cuWipe(() => {
+    cuBackTo(C.keep); CT = null; const say = new1 ? cuBringIn(C, t) : ''; if (new1) cuTacKeep(C.ti, cuAfter(C, t));
+    if (CU.fr) { CU.on = CU.fr = false; CU.part = ''; cuFar(7000); } else CU.part = 'match'; CU.v = CU.from = null; setHud(true); ambLevel(.05); if (say) toast(say, 2200);
+    if (C.menu) { show('sPause'); if (!TCH.on) $('psResume').focus({ preventScroll: true }); } else { hideScreens(); focusGame(); TQ.hold = .8; }
+  });
+}
+// every picture: the buttons, whatever's been asked for, and the match going on again
+function cuTacTick(dt) {
+  const can = cuTacs(), menu = cuPauseOn(), b = $('bTac'); if (TQ.ask && (TQ.ask !== S.teams || !can)) TQ.ask = null; if (!S.paused) TQ.hold = 0;
+  b.classList.toggle('hidden', !can || SCREENS.some(s => !$(s).classList.contains('hidden'))); if (b.classList.contains('on') !== !!TQ.ask) { b.classList.toggle('on', !!TQ.ask); b.setAttribute('aria-pressed', !!TQ.ask); }
+  if (menu) { $('psTac').classList.toggle('hidden', !can); $('sPause').classList.toggle('tac', can); } if (CUW.t >= 0) return;
+  if (TQ.hold > 0 && (TQ.hold -= dt) <= 0) { TQ.hold = 0; togglePause(); } else if (TQ.ask && !S.paused && cuTacTime()) cuTacOpen(false);
+}
+// who's on for the next match: anyone who's come on in this one is a substitute again. The man he was on for is back in his place, or wherever suits everyone best if that's gone with another shape
+function cuAfter(C, t) {
+  const I = C.team.inFor; if (!I.size) return t; const F = cuPlaces(C.ti, t.f), L = t.on.map((n, i) => { const o = I.get(n); return o ? [o.n, o.b] : [n, F[i]]; });
+  return Object.assign({}, t, { on: L.some(([, b], i) => b.p !== F[i].p) ? cuFitIn(L, F, C.ti) : L.map(o => o[0]) });
+}
+// what's changed goes into the match that's been waiting. Nobody's made anew, so whoever has the ball still has it: a substitute takes over from the man he's on for, on the spot
+function cuBringIn(C, t) {
+  const T = C.team, have = new Map(T.players.map(p => [p.num, p])), off = T.players.filter(p => !C.on.includes(p.num)), L = cuLooks(C.ti), came = [], far = (p, f) => hyp(p.base.x - f.x, p.base.y - f.y);
+  const pace = new Map(T.players.map(p => [p, p.spd / stK(p, 'spd', .0022) / POS_SPD[p.pos]]));     // (his own pace, without what his position and his stats make of it)
+  T.players = C.on.map((n, i) => {
+    const f = C.F[i]; let p = have.get(n); if (!p) { p = off.filter(q => q.gk === !i).sort((a, b) => far(a, f) - far(b, f))[0]; off.splice(off.indexOf(p), 1); came.push([n, p.name]); T.inFor.set(n, T.inFor.get(p.num) || { n: p.num, b: p.base }); T.inFor.delete(p.num); Object.assign(p, { stamina: 1, yel: 0, warned: false, limp: 0 }, L[n]); }
+    p.num = n; p.base = { r: f.r, p: f.p, n, x: f.x, y: f.y, e: cuManOf(C.ti, n) }; p.role = f.r; p.pos = f.p; p.job = p.off = null; return p;
+  });
+  cuOrders(T, t); for (const p of T.players) { p.spd = pace.get(p) * POS_SPD[p.pos]; p.st = statsFor(T.d, p); T.was.add(p.num); } nameTeam(T); if (!C.few) { T.form = T.players.map(p => p.base); T.span = formSpan(T.form); }
+  T.all = C.all.slice(); if (C.early) { T.was = new Set(C.on); T.inFor.clear(); }
+  S.players = T.players.concat(S.teams[1].players); return came.length > 1 ? C.early ? `${came.length} changes to your team` : `${came.length} substitutes on` : came.length ? `${T.players.find(p => p.num === came[0][0]).name} ${C.early ? 'in' : 'on'} for ${came[0][1]}` : 'Tactics changed';
+}
+CUP.tactics = o => { cuBoard(o.keep || null, !!o.menu); show('sTac'); if (!TCH.on) $('tacDone').focus({ preventScroll: true }); };
+for (const g of $('tacBox').querySelectorAll('[data-k]')) { g.innerHTML = TACS[g.dataset.k].slice(1).map(o => `<button>${o[0]}</button>`).join(''); g.onclick = e => { const b = e.target.closest('button'); if (!b || !CT) return; audioOn(); cuTock(); cuSet(g.dataset.k, [...g.children].indexOf(b)); }; }
+$('tacForm').onclick = e => { const b = e.target.closest('button'); if (!b || !CT) return; audioOn(); cuTock(); cuShapeTo(b.dataset.v); };
+$('tacReset').onclick = () => { if (!CT) return; audioOn(); cuTock(); cuReset(); if (!TCH.on) $('tacDone').focus({ preventScroll: true }); };
+$('tacDone').onclick = cuTacDone; $('psTac').onclick = cuTacAsk; $('bTac').onclick = () => { cuTacAsk(); focusGame(); };
+// a press on the pitch is for whoever's nearest, if he's close enough
+$('sTac').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (b && b.dataset.n) { cuTouch(+b.dataset.n); return; } if (!CT || b || e.target.closest('.rw, .msg, .bar')) return; let m = 1e9, who = 0;
+  for (const p of S.players) { const [x, y] = scr(p.x, p.y, 20), d = hyp((e.clientX - x) * 1.1, (e.clientY - y) * .8) / Math.max(52 * cuPpu(p.x, p.y), 34); if (d < m) { m = d; who = p.num; } } cuTouch(m < 1 ? who : 0);
+});
+
 // ---------- start ----------
 function boot(data) {
   try {
@@ -8507,7 +9456,7 @@ function boot(data) {
     if (l) { const b = $('segLen').querySelector(`[data-v="${+l}"]`); if (b) b.click(); }
     if (d && SKILL[d]) { const b = $('segDiff').querySelector(`[data-v="${d}"]`); if (b) b.click(); }
   } catch (e) {}
-  if (data && data.cup && data.cup.rounds) S.cup = data.cup;
+  try { cuLoad(data && data.cup && data.cup.won ? data.cup : JSON.parse(localStorage.getItem('jl-cup'))); } catch (e) {}
   if (data && data.ctl) { useControls(data.ctl); saveControls(); }
   if (data && CAMS[data.cam]) camMode = data.cam;
   CAM3.el = camSet().el * Math.PI / 180; CAM3.fov = camSet().fov || 34;
@@ -8522,14 +9471,14 @@ function boot(data) {
     requestAnimationFrame(frame);
     sharpTick(t - last); crowdSlow(t - last); let dt = (t - last) / 1000; last = t; if (!(dt > 0)) dt = 0; if (dt > .1) dt = .1;
     if (!S.paused) { acc += dt; let n = 0; while (acc >= DT && n < 5) { step(DT); acc -= DT; n++; } if (n === 5) acc = 0; }
-    camTick(dt); crowdTick(dt); crowdMood(); render(); hudTick(); touchTick();
+    camTick(dt); crowdTick(dt); crowdMood(); cuTick(dt); render(); hudTick(); touchTick();
   };
   requestAnimationFrame(frame);
   if (GL.r) requestAnimationFrame(() => setTimeout(() => $('wait').remove(), 50));   // (the 3D pitch has the name painted on it, so the plain one can go)
 }
 const HOT = window.claude && window.claude.hot;
-if (HOT && HOT.snapshot) HOT.snapshot(() => ({ len: S.lenSetting, diff: S.diff, cup: S.cup, cam: camMode, ctl: { preset: CTL.preset, custom: CTL.custom } }));
+if (HOT && HOT.snapshot) HOT.snapshot(() => ({ len: S.lenSetting, diff: S.diff, cup: CU.save, cam: camMode, ctl: { preset: CTL.preset, custom: CTL.custom } }));
 if (HOT && HOT.ready) HOT.ready(d => boot(d || {})); else boot((HOT && HOT.data) || {});
-window.JL = { GM: GMP, gmStart, gkThrough, chipOn, chipShot, keeperMind, blockTick, blocking, lockOn, inDanger, crowdSay, crowdSing, crowdWatch, crowdKit, crowdDetail, setCrowdMode, crowdLevel, crowdSlow, CSLOW, STAR, BAN, starSet, starOff, fsGo, fsShot, fsSkip, fsEnd, fsKickoff, fsOn, FANU, setFans: v => { fanMode = v; }, penP, setEye: v => { eyeMode = v; if (v === 'first') eyFetch(); }, EYHD, EYR, eyReact, eyP, LNM, DIVE, DUP, diveOnly: v => { diveO = v; }, RU, RUO, ruMake, ruAt, setRun: (v, tm = null) => { ruOnly = v; ruTm = tm; }, KACT, KSAD, KPRE, KCAM, CEL, HACT, HCAM, hStart, hPick, WACT, WCAM, WPRE, wCut, wPost, wPre, wHome, wOn, celSkip, pensWinner, runSpot, smartPass, throughSpot, passPace, TCH, touchMode, touchTick, inputVec, gloveDrag, CELS, CEL_ENDS, gsCel, gsSkip, goalScored, celNext, setGoals: v => { goalMode = v; }, netReset, endStart, ENDS, endPick, MD, CRW, crowdClip, crowdPlay, crowdMood, penNoise, audioOn, ac: () => AC, SAVE, fpOn, cam, penBegin, penTaker, PEN, PTR, penSolve, startPens, penWhy, WKA, REC, setReplay: v => { rpMode = v; }, SHARP, sharpTick, sharpness, sendOff, sanction, setBook: v => { bookMode = v; }, foul, freeSkip, startFall, refTick, keyPose, setFouls: v => { foulsOn = v; }, aimPick, FORMS, NETS, GH, GD, BR, frameHit, calm, humanShoot, BB, startOut, seqSkip, crowdTick, crowdEvent, CROWD, setCamMode, CAMS, camMode: () => camMode, camSet, S, TEAMS, DT, PW, PH, CY, GW, KD, SKILL, keeperParts, diveHips, makeTeam, takeShot, shootAt, aimShot, simFlight, startWind, statsFor, setupKickoff, startRestart, pickTarget, rollKick, rollTime, arriveSpeed, homePos, humanPass, humanThrough, passTo, interceptFor, cam, cv, ctx, PAL, FIG, body, poseOf, rigOf, setSt, knockDown, startSlide, startTackle, startDive, kick, placePlayer, KB: () => KB, CTL, keys, pressed, released, step, startMatch, startDemo, startPens, beginMatch, beginPens, startCup, cupMyMatch, showCup, render, camTick, GL, CAM3, scr, placeCam, openPick, quitToMenu,
+window.JL = { GM: GMP, gmStart, gkThrough, chipOn, chipShot, keeperMind, blockTick, blocking, lockOn, inDanger, crowdSay, crowdSing, crowdWatch, crowdKit, crowdDetail, setCrowdMode, crowdLevel, crowdSlow, CSLOW, STAR, BAN, starSet, starOff, fsGo, fsShot, fsSkip, fsEnd, fsKickoff, fsOn, FANU, setFans: v => { fanMode = v; }, penP, setEye: v => { eyeMode = v; if (v === 'first') eyFetch(); }, EYHD, EYR, eyReact, eyP, LNM, DIVE, DUP, diveOnly: v => { diveO = v; }, RU, RUO, ruMake, ruAt, setRun: (v, tm = null) => { ruOnly = v; ruTm = tm; }, KACT, KSAD, KPRE, KCAM, CEL, HACT, HCAM, hStart, hPick, WACT, WCAM, WPRE, wCut, wPost, wPre, wHome, wOn, celSkip, pensWinner, runSpot, smartPass, throughSpot, passPace, TCH, touchMode, touchTick, inputVec, gloveDrag, CELS, CEL_ENDS, gsCel, gsSkip, goalScored, celNext, setGoals: v => { goalMode = v; }, netReset, endStart, ENDS, endPick, MD, CRW, crowdClip, crowdPlay, crowdMood, penNoise, audioOn, ac: () => AC, SAVE, fpOn, cam, penBegin, penTaker, PEN, PTR, penSolve, startPens, penWhy, WKA, REC, setReplay: v => { rpMode = v; }, SHARP, sharpTick, sharpness, sendOff, sanction, setBook: v => { bookMode = v; }, foul, freeSkip, startFall, refTick, keyPose, setFouls: v => { foulsOn = v; }, aimPick, FORMS, NETS, GH, GD, BR, frameHit, calm, humanShoot, BB, startOut, seqSkip, crowdTick, crowdEvent, CROWD, setCamMode, CAMS, camMode: () => camMode, camSet, S, TEAMS, DT, PW, PH, CY, GW, KD, SKILL, keeperParts, diveHips, makeTeam, takeShot, shootAt, aimShot, simFlight, startWind, statsFor, setupKickoff, startRestart, pickTarget, rollKick, rollTime, arriveSpeed, homePos, humanPass, humanThrough, passTo, interceptFor, cam, cv, ctx, PAL, FIG, body, poseOf, rigOf, setSt, knockDown, startSlide, startTackle, startDive, kick, placePlayer, KB: () => KB, CTL, keys, pressed, released, step, startMatch, startDemo, startPens, beginMatch, beginPens, CU, CUS, CUP, CUPS, CUK, CUW, cuGo, cuCutTo, cuNew, cuOpp, cuDrawUp, cuNext, cuResult, cuOnward, cuPack, cuUnpack, cuLoad, cuLast, cuRound, cuKind, cuKey, cuPick, cuCap, cuEnd, cuPress, cuTick, cuOff, cuPickUi, cuFit, cuFlag, simMatch, simPens, hudTick, CT: () => CT, SHAPES, TACS, cuUsual, cuPlaces, cuMen, cuTacFrom, cuFitIn, cuTacs, cuTacTime, cuTacAsk, cuTacDone, cuTacOf, cuAfter, FRT, TQ, cuTouch, cuSwap, cuShapeTo, cuSet, cuReset, cuNow, cuOrders, cuPlayer, nameTeam, toA, render, camTick, GL, CAM3, scr, placeCam, openPick, quitToMenu,
   sim(sec) { const n = Math.round(sec / DT); for (let i = 0; i < n; i++) step(DT); } };
 })();

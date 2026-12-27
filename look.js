@@ -78,10 +78,9 @@ window.TURF_LOOK = (() => {
   const SPEAKER = '<path d="M0 9H6L14 1V25L6 17H0Z"/>';
   const SOUND = icon(26, 26, SPEAKER + '<path d="M18 5L24 13L18 21L15.6 19.2L20.2 13L15.6 6.8Z"/>');
   const MUTED = icon(26, 26, SPEAKER + '<path d="M17 8.6L19.2 6.6L26 17.4L23.8 19.4ZM23.8 6.6L26 8.6L19.2 19.4L17 17.4Z"/>');
-  const CUP = '<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><path d="M17 8H6V22L18 34V26L12 20V14H17ZM47 8H58V22L46 34V26L52 20V14H47Z" fill="#E8B400"/><path d="M16 4H48V28L38 44H26L16 28Z" fill="#FFD338"/><path d="M38 4H48V28L38 44Z" fill="#E8B400"/><path d="M29 44H35V50H29Z" fill="#E8B400"/><path d="M20 50H44L48 60H16Z" fill="#FFFFFF"/></svg>';
 
   // ---- TURF 11 as it's painted on the pitch: its letters grow blades of grass, and the 1s are nothing else.
   // Each part is an outline and its holes. Capitals are 100 high, 414 wide in all, and y goes up from the ground
   const NAME = { w: 414, parts: [[[[21.5,0],[48.5,0],[48.5,76],[58,76],[70,100],[0,100],[12,76],[21.5,76]]],[[[78,0],[130,0],[150,40],[150,100],[123,100],[123,41],[114,23],[105,23],[105,100],[78,100]]],[[[78,98],[78,112],[84,100],[84,98]]],[[[150,98],[136,98],[136,100],[150,128]]],[[[158,0],[185,0],[185,32],[190,32],[204,0],[232,0],[217,38],[228,60],[228,100],[158,100]],[[185,54],[196,54],[201,64],[201,78],[185,78]]],[[[158,98],[158,144],[180,100],[180,98]]],[[[238,0],[265,0],[265,34],[286,34],[296,54],[265,54],[265,76],[290,76],[302,100],[238,100]]],[[[238,98],[238,118],[247,100],[247,98]]],[[[348,0],[377,0],[377,166],[348,108]]],[[[385,0],[414,0],[414,136],[385,78]]]] };
-  return { FLAGS, flag, SOUND, MUTED, CUP, NAME };
+  return { FLAGS, flag, SOUND, MUTED, NAME };
 })();
